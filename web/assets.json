@@ -1,0 +1,717 @@
+[
+  {
+    "id": "arrow-basic-rounded",
+    "label": "Arrow basic rounded",
+    "category": "Props"
+  },
+  {
+    "id": "arrow-basic",
+    "label": "Arrow basic",
+    "category": "Props"
+  },
+  {
+    "id": "arrow-rounded",
+    "label": "Arrow rounded",
+    "category": "Props"
+  },
+  {
+    "id": "arrow",
+    "label": "Arrow",
+    "category": "Props"
+  },
+  {
+    "id": "box-large",
+    "label": "Box large",
+    "category": "Cargo"
+  },
+  {
+    "id": "box-long",
+    "label": "Box long",
+    "category": "Cargo"
+  },
+  {
+    "id": "box-small",
+    "label": "Box small",
+    "category": "Cargo"
+  },
+  {
+    "id": "box-wide",
+    "label": "Box wide",
+    "category": "Cargo"
+  },
+  {
+    "id": "button-floor-round-small",
+    "label": "Button floor round small",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "button-floor-round",
+    "label": "Button floor round",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "button-floor-square-small",
+    "label": "Button floor square small",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "button-floor-square",
+    "label": "Button floor square",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "catwalk-corner",
+    "label": "Catwalk corner",
+    "category": "Structures"
+  },
+  {
+    "id": "catwalk-cross",
+    "label": "Catwalk cross",
+    "category": "Structures"
+  },
+  {
+    "id": "catwalk-junction",
+    "label": "Catwalk junction",
+    "category": "Structures"
+  },
+  {
+    "id": "catwalk-stairs-loop",
+    "label": "Catwalk stairs loop",
+    "category": "Structures"
+  },
+  {
+    "id": "catwalk-stairs",
+    "label": "Catwalk stairs",
+    "category": "Structures"
+  },
+  {
+    "id": "catwalk-straight",
+    "label": "Catwalk straight",
+    "category": "Structures"
+  },
+  {
+    "id": "cog-a",
+    "label": "Cog a",
+    "category": "Props"
+  },
+  {
+    "id": "cog-b",
+    "label": "Cog b",
+    "category": "Props"
+  },
+  {
+    "id": "cog-c",
+    "label": "Cog c",
+    "category": "Props"
+  },
+  {
+    "id": "cog-d",
+    "label": "Cog d",
+    "category": "Props"
+  },
+  {
+    "id": "cog-e",
+    "label": "Cog e",
+    "category": "Props"
+  },
+  {
+    "id": "cone",
+    "label": "Cone",
+    "category": "Props"
+  },
+  {
+    "id": "conveyor-bars-fence-slope",
+    "label": "Conveyor bars fence slope",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-fence",
+    "label": "Conveyor bars fence",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-high-slope",
+    "label": "Conveyor bars high slope",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-high",
+    "label": "Conveyor bars high",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-sides",
+    "label": "Conveyor bars sides",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-stripe-fence-slope",
+    "label": "Conveyor bars stripe fence slope",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-stripe-fence",
+    "label": "Conveyor bars stripe fence",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-stripe-high-slope",
+    "label": "Conveyor bars stripe high slope",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-stripe-high",
+    "label": "Conveyor bars stripe high",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-stripe-side",
+    "label": "Conveyor bars stripe side",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars-stripe",
+    "label": "Conveyor bars stripe",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-bars",
+    "label": "Conveyor bars",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-corner",
+    "label": "Conveyor corner",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-cross",
+    "label": "Conveyor cross",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-junction-t",
+    "label": "Conveyor junction t",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-part-end",
+    "label": "Conveyor long part end",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-part-middle",
+    "label": "Conveyor long part middle",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-sides-part-end",
+    "label": "Conveyor long sides part end",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-sides-part-middle",
+    "label": "Conveyor long sides part middle",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-sides",
+    "label": "Conveyor long sides",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-stripe-sides-part-end",
+    "label": "Conveyor long stripe sides part end",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-stripe-sides-part-middle",
+    "label": "Conveyor long stripe sides part middle",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-stripe-sides",
+    "label": "Conveyor long stripe sides",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long-stripe",
+    "label": "Conveyor long stripe",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-long",
+    "label": "Conveyor long",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-sides-cross",
+    "label": "Conveyor sides cross",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-sides-junction-t",
+    "label": "Conveyor sides junction t",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-sides",
+    "label": "Conveyor sides",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-corner",
+    "label": "Conveyor stripe corner",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-cross",
+    "label": "Conveyor stripe cross",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-junction-t",
+    "label": "Conveyor stripe junction t",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-part-end",
+    "label": "Conveyor stripe part end",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-part-middle",
+    "label": "Conveyor stripe part middle",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-sides-cross",
+    "label": "Conveyor stripe sides cross",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-sides-junction-t",
+    "label": "Conveyor stripe sides junction t",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe-sides",
+    "label": "Conveyor stripe sides",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor-stripe",
+    "label": "Conveyor stripe",
+    "category": "Conveyors"
+  },
+  {
+    "id": "conveyor",
+    "label": "Conveyor",
+    "category": "Conveyors"
+  },
+  {
+    "id": "crane-lift",
+    "label": "Crane lift",
+    "category": "Robots & cranes"
+  },
+  {
+    "id": "crane-magnet",
+    "label": "Crane magnet",
+    "category": "Robots & cranes"
+  },
+  {
+    "id": "crane",
+    "label": "Crane",
+    "category": "Robots & cranes"
+  },
+  {
+    "id": "door-wide-closed",
+    "label": "Door wide closed",
+    "category": "Structures"
+  },
+  {
+    "id": "door-wide-half",
+    "label": "Door wide half",
+    "category": "Structures"
+  },
+  {
+    "id": "door-wide-open",
+    "label": "Door wide open",
+    "category": "Structures"
+  },
+  {
+    "id": "door",
+    "label": "Door",
+    "category": "Structures"
+  },
+  {
+    "id": "floor-large",
+    "label": "Floor large",
+    "category": "Structures"
+  },
+  {
+    "id": "floor",
+    "label": "Floor",
+    "category": "Structures"
+  },
+  {
+    "id": "hopper-high-round",
+    "label": "Hopper high round",
+    "category": "Machines"
+  },
+  {
+    "id": "hopper-high-square",
+    "label": "Hopper high square",
+    "category": "Machines"
+  },
+  {
+    "id": "hopper-round",
+    "label": "Hopper round",
+    "category": "Machines"
+  },
+  {
+    "id": "hopper-square",
+    "label": "Hopper square",
+    "category": "Machines"
+  },
+  {
+    "id": "indicator-special-area",
+    "label": "Indicator special area",
+    "category": "Props"
+  },
+  {
+    "id": "indicator-special-arrow",
+    "label": "Indicator special arrow",
+    "category": "Props"
+  },
+  {
+    "id": "indicator-special-cross",
+    "label": "Indicator special cross",
+    "category": "Props"
+  },
+  {
+    "id": "indicator-special-lines",
+    "label": "Indicator special lines",
+    "category": "Props"
+  },
+  {
+    "id": "lever-double",
+    "label": "Lever double",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "lever-single",
+    "label": "Lever single",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "machine-bed",
+    "label": "Machine bed",
+    "category": "Machines"
+  },
+  {
+    "id": "machine-connection-hole",
+    "label": "Machine connection hole",
+    "category": "Machines"
+  },
+  {
+    "id": "machine-connection-pipe",
+    "label": "Machine connection pipe",
+    "category": "Machines"
+  },
+  {
+    "id": "machine-fortified",
+    "label": "Machine fortified",
+    "category": "Machines"
+  },
+  {
+    "id": "machine-window-bar",
+    "label": "Machine window bar",
+    "category": "Machines"
+  },
+  {
+    "id": "machine-window",
+    "label": "Machine window",
+    "category": "Machines"
+  },
+  {
+    "id": "machine",
+    "label": "Machine",
+    "category": "Machines"
+  },
+  {
+    "id": "oopi",
+    "label": "Oopi",
+    "category": "Cargo"
+  },
+  {
+    "id": "pipe-glass-large-bend",
+    "label": "Pipe glass large bend",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-bump",
+    "label": "Pipe glass large bump",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-cross",
+    "label": "Pipe glass large cross",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-curve",
+    "label": "Pipe glass large curve",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-junction",
+    "label": "Pipe glass large junction",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-long",
+    "label": "Pipe glass large long",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-side",
+    "label": "Pipe glass large side",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large-valve",
+    "label": "Pipe glass large valve",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-glass-large",
+    "label": "Pipe glass large",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-bend",
+    "label": "Pipe large bend",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-bump",
+    "label": "Pipe large bump",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-cross",
+    "label": "Pipe large cross",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-curve",
+    "label": "Pipe large curve",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-junction",
+    "label": "Pipe large junction",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-long",
+    "label": "Pipe large long",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-side",
+    "label": "Pipe large side",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large-valve",
+    "label": "Pipe large valve",
+    "category": "Pipes"
+  },
+  {
+    "id": "pipe-large",
+    "label": "Pipe large",
+    "category": "Pipes"
+  },
+  {
+    "id": "piston-round",
+    "label": "Piston round",
+    "category": "Machines"
+  },
+  {
+    "id": "piston-square",
+    "label": "Piston square",
+    "category": "Machines"
+  },
+  {
+    "id": "piston-thin-round",
+    "label": "Piston thin round",
+    "category": "Machines"
+  },
+  {
+    "id": "piston-thin-square",
+    "label": "Piston thin square",
+    "category": "Machines"
+  },
+  {
+    "id": "robot-arm-a",
+    "label": "Robot arm a",
+    "category": "Robots & cranes"
+  },
+  {
+    "id": "robot-arm-b",
+    "label": "Robot arm b",
+    "category": "Robots & cranes"
+  },
+  {
+    "id": "scanner-high",
+    "label": "Scanner high",
+    "category": "Machines"
+  },
+  {
+    "id": "scanner-low",
+    "label": "Scanner low",
+    "category": "Machines"
+  },
+  {
+    "id": "screen-flat",
+    "label": "Screen flat",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-hanging-small",
+    "label": "Screen hanging small",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-hanging-wide",
+    "label": "Screen hanging wide",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-panel-flat",
+    "label": "Screen panel flat",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-panel-small",
+    "label": "Screen panel small",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-panel-wide",
+    "label": "Screen panel wide",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-small",
+    "label": "Screen small",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "screen-wide",
+    "label": "Screen wide",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "structure-corner-inner",
+    "label": "Structure corner inner",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-corner-outer",
+    "label": "Structure corner outer",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-doorway-wide",
+    "label": "Structure doorway wide",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-doorway",
+    "label": "Structure doorway",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-high",
+    "label": "Structure high",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-medium",
+    "label": "Structure medium",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-short",
+    "label": "Structure short",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-tall",
+    "label": "Structure tall",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-wall",
+    "label": "Structure wall",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-window-wide",
+    "label": "Structure window wide",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-window",
+    "label": "Structure window",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-yellow-high",
+    "label": "Structure yellow high",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-yellow-medium",
+    "label": "Structure yellow medium",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-yellow-short",
+    "label": "Structure yellow short",
+    "category": "Structures"
+  },
+  {
+    "id": "structure-yellow-tall",
+    "label": "Structure yellow tall",
+    "category": "Structures"
+  },
+  {
+    "id": "top-large-checkerboard",
+    "label": "Top large checkerboard",
+    "category": "Structures"
+  },
+  {
+    "id": "top-large",
+    "label": "Top large",
+    "category": "Structures"
+  },
+  {
+    "id": "top",
+    "label": "Top",
+    "category": "Structures"
+  },
+  {
+    "id": "warning-orange",
+    "label": "Warning orange",
+    "category": "Screens & signals"
+  },
+  {
+    "id": "warning-traffic",
+    "label": "Warning traffic",
+    "category": "Screens & signals"
+  }
+]

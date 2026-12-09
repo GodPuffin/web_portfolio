@@ -1,13 +1,46 @@
-# Marcus's Portfolio
+# Marcus Lee — Factory portfolio
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/flag/ca.svg?mode=dark"><img alt="Built in Canada" src="https://shieldcn.dev/flag/ca.svg?mode=light"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Rust-000000.svg?logo=rust&amp;logoColor=fff&amp;variant=branded&amp;mode=dark"><img alt="Rust" src="https://shieldcn.dev/badge/Rust-000000.svg?logo=rust&amp;logoColor=fff&amp;variant=branded&amp;mode=light"></picture>
+A React, TypeScript, Vite, Three.js and Rapier portfolio with Neue Montreal typography, colored skill tags, light/dark themes, and an automatic physics factory beside the introduction.
 
-My personal website — [marcus-lee.net](https://www.marcus-lee.net/) — written in Rust/WASM with [Leptos](https://leptos.dev/).
+## Run locally
 
-## Development
+Requires Node.js 24 or newer.
 
 ```sh
-trunk serve    # dev server at http://127.0.0.1:8080
-trunk build --release
+npm ci
+npm run dev
 ```
+
+Open the URL printed by Vite. The portfolio is at `/`; the complete layout editor is at `/editor`.
+
+```sh
+npm run build
+npm run preview
+```
+
+The build produces `dist/`, including an explicit `/editor/index.html`. Vercel uses the checked-in `vercel.json` to install and build the static site. Generated output and private Sites hosting configuration are not committed here.
+
+## Factory
+
+The approved layout in `web/approved-layout.json` contains 129 placed assets. Seventeen loose props remain dynamic rigid bodies. Alien arrivals feed the boxing machine; a magnetic crane with a simulated hanging cable transfers crates between belts; scanner junctions alternate between an articulated robot and launcher, and a ballistic launch into the hopper and exit route.
+
+Conveyor traction acts only while cargo touches a belt. Gravity and collisions determine height, tilt, ramps, drops, and flight. Boxes stay visible through windowed machines, and machine transitions occur inside their shells. The alien on the box pile has flat collision soles, increased grip and damping, no bounce, and initial clearance above its supporting box.
+
+The factory starts with its actual simulation already populated. Wall lamps, traffic indicators, scanner spill and six distinct screens respond to the production state. Page-wide mouse movement gently changes the viewing angle. The factory has no grabbing or scene controls; reduced motion displays its populated state without animation. Dark mode persists across visits.
+
+## Layout editor
+
+Browse all supplied assets, place and rotate props, use optional snapping, and select multiple scene-picker entries to move them together. Locked elements, undo, and JSON import/export are supported. Development builds can save layouts to `layouts/factory-layout.json`; a static deployment uses local storage and JSON import/export.
+
+## Verify
+
+```sh
+npx playwright install --with-deps chromium
+npm run test:e2e
+```
+
+The suite checks both production routes, startup cargo, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and editor multiselection. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
+
+## Assets
+
+The Kenney Factory Kit models and editor preview images are included for a self-contained build. See `public/models/LICENSE.txt` for the asset license.

@@ -1,0 +1,3109 @@
+{
+  "version": 1,
+  "assetPack": "kenney-factory-kit-3.0",
+  "name": "v1",
+  "notes": "",
+  "floor": {
+    "width": 20,
+    "depth": 20,
+    "color": "#d4c8e5"
+  },
+  "objects": [
+    {
+      "id": "5d2905a7-b4ac-4112-92cb-e74a8def1330",
+      "asset": "structure-corner-outer",
+      "name": "Structure corner outer",
+      "position": [
+        -8.5,
+        0.17999999999999994,
+        3.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "58608979-94f8-49c8-9b0e-3e00168f2f7b",
+      "asset": "structure-doorway-wide",
+      "name": "Structure doorway wide",
+      "position": [
+        -8.5,
+        0.17999999999999994,
+        1
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "82ed10e5-a1f1-4e07-af21-8407fdf38fb9",
+      "asset": "door-wide-open",
+      "name": "Door wide open",
+      "position": [
+        -8.5,
+        0.2,
+        1
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "b83e8ff2-77b4-45d5-a52f-f30c564c1c85",
+      "asset": "structure-window-wide",
+      "name": "Structure window wide",
+      "position": [
+        -8.5,
+        0.17999999999999994,
+        -1
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "4181ccd0-334b-46b3-b198-2a1e82aeb971",
+      "asset": "structure-wall",
+      "name": "Structure wall",
+      "position": [
+        -8.5,
+        0.17999999999999994,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "300ddd69-caa4-4272-aacc-e076be3e378d",
+      "asset": "structure-wall",
+      "name": "Structure wall",
+      "position": [
+        -8.5,
+        0.17999999999999994,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c39f838f-9def-4682-893f-1b91c701087c",
+      "asset": "structure-corner-inner",
+      "name": "Structure corner inner",
+      "position": [
+        -8.5,
+        0.18000000000000013,
+        -4.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "b1d1fdde-042c-43fa-a3a4-8fc6c02f37f3",
+      "asset": "structure-doorway",
+      "name": "Structure doorway",
+      "position": [
+        -7.5,
+        0.17999999999999994,
+        -4.5
+      ],
+      "rotation": [
+        0,
+        540,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "a13e3724-cc7f-43fd-a8ea-811c0b4dbe64",
+      "asset": "structure-window",
+      "name": "Structure window",
+      "position": [
+        -6.5,
+        0.17999999999999994,
+        -4.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "cbfa67d6-5e7b-4e8c-a754-ceb4fa057188",
+      "asset": "structure-corner-outer",
+      "name": "Structure corner outer",
+      "position": [
+        -4.503527719688523,
+        0.17999999999999994,
+        -4.500000468244907
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "422259dd-dc13-4f15-b35b-e907fc7edd10",
+      "asset": "structure-corner-inner",
+      "name": "Structure corner inner",
+      "position": [
+        -4.5,
+        0.18000000000000013,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        540,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "a4192ced-fd9c-4bfd-820f-95221661dfaf",
+      "asset": "structure-doorway-wide",
+      "name": "Structure doorway wide",
+      "position": [
+        -3,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ad46f10c-c2a3-46c7-9ce8-50b597a0e53b",
+      "asset": "structure-wall",
+      "name": "Structure wall",
+      "position": [
+        -1.5,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "3798f4e4-141d-4ff0-8c80-4c819c5d83fa",
+      "asset": "structure-window-wide",
+      "name": "Structure window wide",
+      "position": [
+        0,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "a72c727c-5c9c-4eee-bdf5-9e18678ad6e2",
+      "asset": "structure-wall",
+      "name": "Structure wall",
+      "position": [
+        1.5,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "6028c0d0-faa5-4150-be81-a3d463f82573",
+      "asset": "structure-wall",
+      "name": "Structure wall",
+      "position": [
+        2.5,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "1f3876e4-e0a2-4f06-b83d-a9d35c7618b9",
+      "asset": "structure-wall",
+      "name": "Structure wall",
+      "position": [
+        3.5,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "643cb219-ee58-4fa0-b636-de804e3e857d",
+      "asset": "structure-corner-outer",
+      "name": "Structure corner outer",
+      "position": [
+        5.5,
+        0.17999999999999994,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "e75e08df-0749-47a5-8c90-01651ce550d4",
+      "asset": "door-wide-closed",
+      "name": "Door wide closed",
+      "position": [
+        -3,
+        0.17999999999999994,
+        -7.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ca3d307a-d162-4185-ba58-a967bf1fb834",
+      "asset": "door",
+      "name": "Door",
+      "position": [
+        -7.5,
+        0.18,
+        -5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ecc2440d-2371-4b70-bba9-b1900f5a4b89",
+      "asset": "catwalk-stairs-loop",
+      "name": "Catwalk stairs loop",
+      "position": [
+        -8.5,
+        2.5,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "5c3120fa-53bd-4710-8a26-56101dfecdea",
+      "asset": "catwalk-straight",
+      "name": "Catwalk straight",
+      "position": [
+        -9.5,
+        3,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "23e1a4e6-d128-4477-bb17-b9c2d8a57b43",
+      "asset": "catwalk-corner",
+      "name": "Catwalk corner",
+      "position": [
+        -7,
+        2.5,
+        -4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "5b32c3c3-5479-4c64-8166-ef9d6fba729c",
+      "asset": "catwalk-stairs",
+      "name": "Catwalk stairs",
+      "position": [
+        -7.5,
+        1.5,
+        -1.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "3a4ed9ea-2893-4526-bbaa-72602b742b0f",
+      "asset": "structure-tall",
+      "name": "Structure tall",
+      "position": [
+        -7.5,
+        0.18,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "fe1cbe99-06d2-47df-8e63-b597d141698a",
+      "asset": "catwalk-corner",
+      "name": "Catwalk corner",
+      "position": [
+        -8,
+        1.5,
+        0
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "81f1f80b-256d-46d0-9668-2d00da1e49fc",
+      "asset": "catwalk-stairs",
+      "name": "Catwalk stairs",
+      "position": [
+        -5.5,
+        0.5,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "21ed7348-1ba6-472e-8202-84a74be0f731",
+      "asset": "structure-medium",
+      "name": "Structure medium",
+      "position": [
+        -6.5,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "3d105e26-2b8c-41c3-92be-6d319f8c9621",
+      "asset": "structure-short",
+      "name": "Structure short",
+      "position": [
+        -5.5,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "6d042b32-7a5f-4560-b3e8-edaae1c2ed8e",
+      "asset": "structure-high",
+      "name": "Structure high",
+      "position": [
+        -7.5,
+        0.18,
+        -1.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "6f2de2d7-b3d9-402c-8303-67b1e1e024f5",
+      "asset": "screen-hanging-wide",
+      "name": "Screen hanging wide",
+      "position": [
+        -3,
+        2,
+        -7
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c6afbae2-8b4f-4045-84ef-8a870d63b91e",
+      "asset": "screen-hanging-wide",
+      "name": "Screen hanging wide",
+      "position": [
+        3,
+        2,
+        -7
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c5714dd1-d023-408e-9556-be037f4e2e0e",
+      "asset": "screen-panel-flat",
+      "name": "Screen panel flat",
+      "position": [
+        2.5,
+        0.18,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "8e559bcf-bc89-474a-9c6c-1b6f75079fd7",
+      "asset": "screen-panel-wide",
+      "name": "Screen panel wide",
+      "position": [
+        3.8266759216407813,
+        0.18,
+        -6.148313645516495
+      ],
+      "rotation": [
+        180,
+        29.857106608746488,
+        -180
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f8831fb8-c178-426d-b783-7fecbb4a04c9",
+      "asset": "lever-single",
+      "name": "Lever single",
+      "position": [
+        1.5,
+        0.18,
+        -6.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ce9d7bd1-7973-41b6-b81b-5cb557bc8e12",
+      "asset": "pipe-glass-large-bend",
+      "name": "Pipe glass large bend",
+      "position": [
+        -5.890750596921585,
+        3.5,
+        -5.791313497591725
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f717d72b-04ce-489a-b63f-299203fbf1a3",
+      "asset": "pipe-glass-large-bend",
+      "name": "Pipe glass large bend",
+      "position": [
+        -4.991140114634407,
+        4,
+        -3.3961641556600224
+      ],
+      "rotation": [
+        -90,
+        9.54166404439055e-15,
+        90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "6afe05dc-1125-4f34-9042-393649db8247",
+      "asset": "pipe-glass-large-valve",
+      "name": "Pipe glass large valve",
+      "position": [
+        -7.390750596921585,
+        3.5,
+        -5.791313497591725
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "9e4e1b2f-ca3d-412a-b87b-cb07bd19cae7",
+      "asset": "pipe-glass-large-curve",
+      "name": "Pipe glass large curve",
+      "position": [
+        -8.390750596921585,
+        3.5,
+        -5.791313497591725
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f884644e-12c9-406c-bd52-bd9f2a7783fc",
+      "asset": "pipe-large-bend",
+      "name": "Pipe large bend",
+      "position": [
+        -10.097812036768495,
+        4,
+        -6.533712773589427
+      ],
+      "rotation": [
+        -90,
+        -3.1805546814635168e-15,
+        -45
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ca9c4b1f-2e4b-4d6d-a21f-b17126cb393d",
+      "asset": "pipe-large-long",
+      "name": "Pipe large long",
+      "position": [
+        -10.524625401371644,
+        1.5998632741704144,
+        -7.170075098380334
+      ],
+      "rotation": [
+        0,
+        0,
+        -90
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f38c3d2c-9146-4f44-bf20-0a4f4c0637a8",
+      "asset": "machine-connection-pipe",
+      "name": "Machine connection pipe",
+      "position": [
+        -5.5,
+        0.18000000041067485,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "eb187757-a4b3-47b7-be58-14b70cbd72cb",
+      "asset": "conveyor-bars-stripe-high",
+      "name": "Conveyor bars stripe high",
+      "position": [
+        -5.5,
+        0.18,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "4e00400e-894f-4809-a490-7c48bb586a85",
+      "asset": "conveyor-bars-stripe-high",
+      "name": "Conveyor bars stripe high",
+      "position": [
+        -4.5,
+        0.18,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "f1b6b73d-228e-49a1-95e4-6cf5762c9120",
+      "asset": "conveyor-bars-stripe-high",
+      "name": "Conveyor bars stripe high",
+      "position": [
+        -3.5,
+        0.18,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "f7532c45-5848-4597-b87f-811c175ccd41",
+      "asset": "crane",
+      "name": "Crane",
+      "position": [
+        -1.5,
+        0.1800000000000008,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c0ef2ab0-14d3-40f7-9dce-c87461495208",
+      "asset": "crane-lift",
+      "name": "Crane lift",
+      "position": [
+        -1.5,
+        3.5,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ba231c2a-034e-47fd-a679-ff1a661de374",
+      "asset": "conveyor-bars-stripe-side",
+      "name": "Conveyor bars stripe side",
+      "position": [
+        -0.5,
+        0.18,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "c0857ad9-0fd6-4bce-bb65-a5c6a2fe0f86",
+      "asset": "conveyor-bars-stripe-side",
+      "name": "Conveyor bars stripe side",
+      "position": [
+        -1.5,
+        0.18,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "39637c9a-8a15-4342-b409-c766307f21f1",
+      "asset": "conveyor-bars-stripe-side",
+      "name": "Conveyor bars stripe side",
+      "position": [
+        -2.5,
+        0.18,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "5b0c71dd-9204-4b5e-a61c-05e844eda5a4",
+      "asset": "conveyor-stripe-sides-junction-t",
+      "name": "Conveyor stripe sides junction t",
+      "position": [
+        2.5,
+        0.18000000000000066,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "c3b1330b-ebd3-4327-8b0b-08fb0509a890",
+      "asset": "conveyor-long-stripe-sides-part-end",
+      "name": "Conveyor long stripe sides part end",
+      "position": [
+        1.75,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "12d53492-3279-4bfa-bb7d-10b14717e5cb",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        1.25,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "7bf3934f-01df-4579-9314-5c975bc2e43d",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        0.75,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "3c404842-2bf5-48f2-9bcb-4526df4dce9d",
+      "asset": "conveyor-long-stripe-sides-part-end",
+      "name": "Conveyor long stripe sides part end",
+      "position": [
+        0.25,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "eb852de1-b9af-4c5f-b96d-54fb766fe093",
+      "asset": "machine-bed",
+      "name": "Machine bed",
+      "position": [
+        2.5,
+        0.18000000023823925,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c4e0c7f9-e8a2-4602-a574-2b0fdab42b4a",
+      "asset": "conveyor-long-stripe-sides-part-end",
+      "name": "Conveyor long stripe sides part end",
+      "position": [
+        2.5,
+        0.18,
+        -1.25
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "d8436fc4-d5fb-4ffd-ba65-555c59fe8866",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        2.5,
+        0.18,
+        -1.75
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "4cdacd89-557e-4758-adc6-e891d823956a",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        2.5,
+        0.18,
+        -2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "3563c4cf-3ac9-4897-a038-3a96ba961373",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        2.5,
+        0.18,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "91079c47-cc0b-423e-a893-162419c5c697",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        3.25,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "c1510fc5-434a-4917-93ce-728d97dd7029",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        3.75,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "ee61b9e7-833f-44b7-8aa2-1c808a5da160",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        4.25,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "459a0fdd-e908-4dd7-86e1-773be25755c8",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        4.75,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "52041318-5b4e-44fe-a58c-4348a7c5ef89",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        5.25,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "d31fbe80-00c5-404b-8e39-9e68bae6430d",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        5.75,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "b4e20596-ff84-46c6-a332-4f77fdab3083",
+      "asset": "conveyor-long-stripe-sides-part-middle",
+      "name": "Conveyor long stripe sides part middle",
+      "position": [
+        6.25,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "bea9bc8c-9aa2-48db-a56a-206ab631c729",
+      "asset": "conveyor-long-stripe-sides-part-end",
+      "name": "Conveyor long stripe sides part end",
+      "position": [
+        6.75,
+        0.18,
+        -3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "2b7128af-cbfa-4736-8a3e-8a59d819fe6d",
+      "asset": "scanner-high",
+      "name": "Scanner high",
+      "position": [
+        1.75,
+        0.1800000000000026,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "73f7fdd0-04c7-4040-abae-52b838bf6d6c",
+      "asset": "warning-traffic",
+      "name": "Warning traffic",
+      "position": [
+        3.5,
+        0.18,
+        -1.75
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c1bc4d64-f8f4-40fa-870f-a35ff17004f9",
+      "asset": "screen-small",
+      "name": "Screen small",
+      "position": [
+        4.75,
+        0.18,
+        -2.5
+      ],
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "d6942bf7-0b3b-4fc7-adb5-e834dd749de5",
+      "asset": "warning-orange",
+      "name": "Warning orange",
+      "position": [
+        -1,
+        0.18,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "51bdf67b-5058-43b9-a387-86b19a3a8709",
+      "asset": "cog-c",
+      "name": "Cog c",
+      "position": [
+        -1,
+        0.33000000596046447,
+        -5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "75ef9245-737f-4e75-be6b-3fbcfd9dce31",
+      "asset": "cog-e",
+      "name": "Cog e",
+      "position": [
+        -0.21062235414714725,
+        0.447404243247451,
+        -5.25
+      ],
+      "rotation": [
+        0,
+        -9.296248266829657,
+        -16.58817770590942
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "037beac8-f6c9-4da5-97c8-1c10d4281495",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        -0.8929964355859497,
+        0.18,
+        -4.607484801526642
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "8a049cf5-cd18-4d63-bf40-fe0691e1be50",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        -1.9602683876396938,
+        0.18,
+        -6.265334990222335
+      ],
+      "rotation": [
+        0,
+        -50.572328177103536,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "1efddfe4-738e-4131-93fc-c3088050d955",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        0.42306141708093037,
+        0.18,
+        -5.894879662681397
+      ],
+      "rotation": [
+        0,
+        17.734600677725993,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c2e1c6aa-852d-446b-85d5-0aaddb1d5309",
+      "asset": "indicator-special-cross",
+      "name": "Indicator special cross",
+      "position": [
+        -3,
+        0.19,
+        -6.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "7d10e69c-96d6-40e7-9b73-30155011edd2",
+      "asset": "robot-arm-b",
+      "name": "Robot arm b",
+      "position": [
+        6,
+        0.18,
+        -2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "065fd30f-55c7-4197-8eb5-8fb57af22289",
+      "asset": "conveyor-long",
+      "name": "Conveyor long",
+      "position": [
+        6,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "550bef8a-5365-48f4-b6e1-1fb43300a58b",
+      "asset": "conveyor-long",
+      "name": "Conveyor long",
+      "position": [
+        8,
+        0.7,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        29.999999999999996
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "a2ad47e0-1e58-4268-bb50-8f053daf2783",
+      "asset": "structure-yellow-medium",
+      "name": "Structure yellow medium",
+      "position": [
+        8.6,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "11ee5f1c-2a9b-4777-aeea-3910788a72ef",
+      "asset": "structure-yellow-short",
+      "name": "Structure yellow short",
+      "position": [
+        5,
+        0.18,
+        -0.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "004743ef-cc9c-4ee5-abae-57a4b4815852",
+      "asset": "box-large",
+      "name": "Box large",
+      "position": [
+        5.783731014538315,
+        0.18,
+        1.9620465442801063
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "9e355986-c135-41aa-8dc0-600828457b38",
+      "asset": "box-wide",
+      "name": "Box wide",
+      "position": [
+        6.559136992256782,
+        0.18,
+        2.4802597175140733
+      ],
+      "rotation": [
+        0,
+        -22.982207598121768,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "5e325a37-3d30-4b68-b426-6b66c4a5e732",
+      "asset": "box-small",
+      "name": "Box small",
+      "position": [
+        5.758565314113537,
+        0.18,
+        2.8737842454207336
+      ],
+      "rotation": [
+        0,
+        -17.206284220356775,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "fdba87e1-291a-41b9-a06b-e989edfd0c2b",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        5.977504939868167,
+        0.6817466033409358,
+        2.2918057705196286
+      ],
+      "rotation": [
+        0,
+        -9.110950472812977,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "6778f43f-15d2-412e-9dbe-9c972e1486b7",
+      "asset": "cog-b",
+      "name": "Cog b",
+      "position": [
+        5.193993678941842,
+        0.6475928728384487,
+        2.3647248312584637
+      ],
+      "rotation": [
+        -1.6520185977502673e-15,
+        15.71375016632851,
+        61.95116797043041
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "d27fe5e0-ca08-46c5-95b8-fabb4fa7f695",
+      "asset": "oopi",
+      "name": "Oopi",
+      "position": [
+        5.208288900116027,
+        0.6645881538225344,
+        2.1585057771867397
+      ],
+      "rotation": [
+        -180,
+        23.303836555203407,
+        -180
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "751617de-af99-46d3-a695-0ff68dc93f09",
+      "asset": "warning-orange",
+      "name": "Warning orange",
+      "position": [
+        7.5,
+        0.18,
+        0.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "b31a098c-9953-4926-a6f3-56d41b37911d",
+      "asset": "machine-connection-hole",
+      "name": "Machine connection hole",
+      "position": [
+        2.5,
+        0.18000000041067485,
+        4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "954e3793-d70e-42bb-9e80-17934721b02e",
+      "asset": "conveyor-long",
+      "name": "Conveyor long",
+      "position": [
+        2.5,
+        0.7,
+        1
+      ],
+      "rotation": [
+        -29.999999999999996,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "66c30511-9a83-4947-9dd1-558af3bc5c99",
+      "asset": "structure-yellow-medium",
+      "name": "Structure yellow medium",
+      "position": [
+        2.5,
+        0.18,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "27ab7bb4-5b95-4380-9e76-7cc83cb37429",
+      "asset": "hopper-round",
+      "name": "Hopper round",
+      "position": [
+        2.5,
+        1.2581472012376338,
+        4.153514001040513
+      ],
+      "rotation": [
+        -30.04510270241651,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "b95045bf-263f-469d-b56e-dd96c3bfd0e7",
+      "asset": "conveyor-corner",
+      "name": "Conveyor corner",
+      "position": [
+        2.5,
+        0.18000000000008468,
+        5.5
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "7b6c966b-7e25-465a-88ed-3aff9ff9353f",
+      "asset": "conveyor-bars-stripe-fence",
+      "name": "Conveyor bars stripe fence",
+      "position": [
+        1.5,
+        0.18000000000008462,
+        5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "9bb74ce1-7faf-495b-87be-671c33dc9164",
+      "asset": "conveyor-bars-stripe-fence",
+      "name": "Conveyor bars stripe fence",
+      "position": [
+        0.5,
+        0.18000000000008462,
+        5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "f503dc6d-f1d1-40b9-87b4-7be79d6ffb5c",
+      "asset": "conveyor-bars-stripe-fence-slope",
+      "name": "Conveyor bars stripe fence slope",
+      "position": [
+        -0.5,
+        0.18,
+        5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "1664c3e7-ffef-41a5-bf21-89b5484aa730",
+      "asset": "conveyor-stripe-sides",
+      "name": "Conveyor stripe sides",
+      "position": [
+        2.5,
+        0.18,
+        4.5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "2447cf7e-325a-4542-85c8-fb876fb71214",
+      "asset": "structure-yellow-short",
+      "name": "Structure yellow short",
+      "position": [
+        -2,
+        0.18,
+        5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "c5b3da15-857a-453b-97e5-8fe75a3b5919",
+      "asset": "structure-yellow-short",
+      "name": "Structure yellow short",
+      "position": [
+        -1,
+        0.18,
+        5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "4754d66d-96d0-460d-ae7e-70d1ff1fe2cf",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -2.75,
+        0.18,
+        5
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "43a29480-6cbe-4f1d-b3f1-8b1b63aa9723",
+      "asset": "conveyor-bars-stripe-fence",
+      "name": "Conveyor bars stripe fence",
+      "position": [
+        -1.5,
+        0.58,
+        5.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "95284cd7-e14e-4fa5-b675-1ef056ffedca",
+      "asset": "screen-wide",
+      "name": "Screen wide",
+      "position": [
+        0.4056389588813616,
+        0.18,
+        6.683985274617143
+      ],
+      "rotation": [
+        0,
+        540,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "a320795e-3123-49d3-9c79-96c2f8dea9c1",
+      "asset": "lever-double",
+      "name": "Lever double",
+      "position": [
+        1.3760888320389226,
+        0.18,
+        6.424610741395359
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "e7ae62e1-2524-4fa1-8b7a-f6be323fddf3",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -2.75,
+        0.18,
+        4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "ed179a21-b46d-4edc-9f77-9d4ffb0f052d",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -2.75,
+        0.18,
+        6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "4f26696f-e295-43fc-98f6-5fa05ce193ab",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -2.75,
+        0.18,
+        3
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "4c45d226-6caf-4c2f-91d2-b4ed2c916147",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -2.75,
+        0.18,
+        2
+      ],
+      "rotation": [
+        0,
+        270,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "5fb81103-4a2a-4425-8dc9-cb1e672464ab",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -3.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        360,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "1a00ebd5-ef5f-4d5d-ba70-496d96b1b32d",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -4.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "5d4bb3a2-ac03-45c5-8556-ac9b24b346ea",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -5.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "435b6fa8-1239-4e72-bfeb-bf8f767b976c",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -6.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "34fb4b14-522b-4b0a-a833-abaf1f33698a",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -7.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "afd0432d-b9bb-40ef-8923-fac4a4900680",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -8.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "e2a24e59-ec12-4346-adea-1a1e02185fd2",
+      "asset": "conveyor-bars-sides",
+      "name": "Conveyor bars sides",
+      "position": [
+        -9.75,
+        0.18,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "8bbb80b9-7042-40d4-aa5f-9c7ffebf3137",
+      "asset": "conveyor-corner",
+      "name": "Conveyor corner",
+      "position": [
+        -2.75,
+        0.18000000000008468,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Conveyor",
+      "notes": ""
+    },
+    {
+      "id": "0a14ebd7-1af8-4f89-a628-41a04faa7167",
+      "asset": "machine-window",
+      "name": "Machine window",
+      "position": [
+        -4.75,
+        0.18000000041067485,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "2151e155-ac0e-4853-9af9-e3d52c271144",
+      "asset": "machine-fortified",
+      "name": "Machine fortified",
+      "position": [
+        -5.75,
+        0.18000000041067485,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f525d96b-951c-4df2-981c-618d95bd2892",
+      "asset": "machine-window",
+      "name": "Machine window",
+      "position": [
+        -6.75,
+        0.18000000041067485,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "ed1f31a2-0c8e-4156-a200-a7eb5120431a",
+      "asset": "scanner-low",
+      "name": "Scanner low",
+      "position": [
+        -2.75,
+        0.18000000000000005,
+        2.75
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "e1d06653-06a1-443b-8277-c87aff732052",
+      "asset": "warning-traffic",
+      "name": "Warning traffic",
+      "position": [
+        -3.75,
+        0.18,
+        3.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f98791c2-8b67-4ffd-97cb-7220085e3e5b",
+      "asset": "indicator-special-area",
+      "name": "Indicator special area",
+      "position": [
+        -2.75,
+        0.18,
+        7.25
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "4808aff3-fb4e-431b-9940-321a03b88f18",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        -7.118889978080072,
+        0.18,
+        2.301482516377277
+      ],
+      "rotation": [
+        0,
+        5.838312304191418,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "4f9e79d9-b4d8-46cc-be98-20b192219216",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        -4.785264003519711,
+        0.3233257632610911,
+        2.913362910809516
+      ],
+      "rotation": [
+        0,
+        -35.21453282587865,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "52d8088a-142d-44f1-9719-112358095e1d",
+      "asset": "cone",
+      "name": "Cone",
+      "position": [
+        -4.190807021882701,
+        0.18,
+        4.813646990835149
+      ],
+      "rotation": [
+        0,
+        18.611019357505,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "bab47ded-31ed-47d5-80d5-0887330eef2f",
+      "asset": "box-large",
+      "name": "Box large",
+      "position": [
+        -5.987467772126717,
+        0.18,
+        3.9475980738975096
+      ],
+      "rotation": [
+        0,
+        -75.24249822432682,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "d3739744-9655-45c1-b724-0cedd9535532",
+      "asset": "box-small",
+      "name": "Box small",
+      "position": [
+        -5.886225021072587,
+        0.6704445043034364,
+        3.8464288979877495
+      ],
+      "rotation": [
+        0,
+        -18.952462536837064,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    },
+    {
+      "id": "f325ad21-72f6-4eb9-ad4c-6c0878280f92",
+      "asset": "cog-d",
+      "name": "Cog d",
+      "position": [
+        -0.4194160916595653,
+        0.33000000596046447,
+        2.570965725505552
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "locked": false,
+      "role": "Decoration",
+      "notes": ""
+    }
+  ]
+}

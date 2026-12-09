@@ -1,14 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "bash vercel-build.sh",
-  "installCommand": "true",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "installCommand": "npm ci",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/((?!.*\\.).*)", "destination": "/index.html" }],
-  "headers": [
+  "rewrites": [
     {
-      "source": "/(.*)\\.wasm",
-      "headers": [{ "key": "Content-Type", "value": "application/wasm" }]
+      "source": "/((?!.*\\.).*)",
+      "destination": "/index.html"
     }
   ]
 }
