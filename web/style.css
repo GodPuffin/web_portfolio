@@ -44,7 +44,15 @@ svg { flex-shrink: 0; }
 .intro a:hover { text-decoration-color: currentColor; }
 .factory-stage { position: relative; height: 650px; min-width: 0; }
 .factory-host { position: absolute; inset: 0; }
-.factory-host canvas { display: block; width: 100%; height: 100%; pointer-events: none; touch-action: auto; }
+.factory-host canvas { display: block; width: 100%; height: 100%; pointer-events: none; touch-action: auto; opacity: 0; transition: opacity .5s ease-out; }
+.factory-host[data-status=ready] canvas { opacity: 1; }
+.factory-loader { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; color: var(--muted); font-size: 14px; transition: opacity .4s ease-out, transform .55s cubic-bezier(.22, 1, .36, 1); }
+.factory-loader[data-leaving] { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+.factory-loader-belt { position: relative; width: 148px; height: 17px; overflow: hidden; }
+.factory-loader-belt::before, .factory-loader-fill { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; border-radius: 3px; background: var(--line); }
+.factory-loader-fill { background: linear-gradient(90deg, var(--grape), var(--violet)); transform-origin: left; transform: scaleX(var(--progress, 0)); transition: transform .3s ease-out; }
+.factory-loader-crate { position: absolute; left: 0; bottom: 3px; width: 10px; height: 10px; border-radius: 2.5px; background: color-mix(in srgb, var(--orange) 72%, var(--page)); box-shadow: inset 0 -2px color-mix(in srgb, var(--orange) 85%, #000 15%); transform: translateX(calc(31px + var(--i) * 38px)); animation: crate-ride 2.1s linear calc(var(--i) * -.7s) infinite; }
+@keyframes crate-ride { 0% { transform: translateX(-12px); } 100% { transform: translateX(150px); } }
 .scene-state { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; flex-direction: column; gap: 13px; color: var(--muted); font-size: 14px; text-align: center; }
 .scene-state small { max-width: 260px; line-height: 1.5; font-size: 12px; }
 .spin { animation: spin 1.4s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
@@ -58,9 +66,11 @@ h3 { font-size: 18px; font-weight: 500; letter-spacing: -.1px; margin: 0; }
 .project-row summary::-webkit-details-marker { display: none; }
 .project-title { font-size: 19px; }
 .project-type { font-size: 14px; color: var(--muted); flex: 1; }
-.project-row summary svg { color: var(--muted); transition: transform .2s; }
-.project-row[open] summary svg { transform: rotate(45deg); }
-.project-row summary:hover .project-title { color: var(--grape); }
+.project-row[data-animating] { overflow: hidden; }
+.project-row summary svg { color: var(--muted); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), color .18s; }
+.project-row[data-expanded] summary svg { transform: rotate(135deg); color: var(--grape); }
+.project-title { transition: color .18s; }
+.project-row summary:hover .project-title, .project-row[data-expanded] .project-title { color: var(--grape); }
 .project-details { padding: 0 24px 21px 0; max-width: 510px; color: var(--body-text); font-size: 16px; line-height: 1.6; }
 .project-details p { margin: 0 0 14px; }
 .technologies { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 17px; }

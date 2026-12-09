@@ -26,7 +26,7 @@ The approved layout in `web/approved-layout.json` contains 129 placed assets. Se
 
 Conveyor traction acts only while cargo touches a belt. Gravity and collisions determine height, tilt, ramps, drops, and flight. Boxes stay visible through windowed machines, and machine transitions occur inside their shells. The alien on the box pile has flat collision soles, increased grip and damping, no bounce, and initial clearance above its supporting box.
 
-The factory starts with its actual simulation already populated. Wall lamps, traffic indicators, scanner spill and six distinct screens respond to the production state. Page-wide mouse movement gently changes the viewing angle. The factory has no grabbing or scene controls; reduced motion displays its populated state without animation. Dark mode persists across visits.
+The factory starts with its actual simulation already populated. While it loads, a small conveyor shows real progress; the physics warm-up runs in short chunks so the page stays responsive. Once ready, the factory assembles itself: the floor rises, then walls, machines, fixtures and cargo drop in from the back of the room toward the viewer while the camera settles, and production resumes when everything has landed. Wall lamps, traffic indicators, scanner spill and six distinct screens respond to the production state. Page-wide mouse movement gently changes the viewing angle. The factory has no grabbing or scene controls; reduced motion displays its populated state without animation. Project rows ease open and closed with a short staggered reveal, and toggle instantly with reduced motion. Dark mode persists across visits.
 
 ## Layout editor
 
@@ -39,7 +39,7 @@ npx playwright install --with-deps chromium
 npm run test:e2e
 ```
 
-The suite checks both production routes, startup cargo, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and editor multiselection. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
+The suite checks both production routes, startup cargo, the assembly intro, project row animations, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and editor multiselection. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
 
 ## Assets
 

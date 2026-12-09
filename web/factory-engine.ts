@@ -9,7 +9,13 @@ import { CraneRope } from './crane-rope';
 import { FactoryLights } from './factory-lights';
 
 export interface FactoryOptions { paused: boolean; speed: number; theme: 'light' | 'dark' }
-export interface FactoryAPI { dispose(): void }
+export interface FactoryAPI {
+  dispose(): void;
+  /** Starts the assembly intro. Until then the first frame holds still, so the page can reveal the canvas first. */
+  play(): void;
+}
+/** Called with overall startup progress from 0 to 1. */
+export type FactoryProgress = (fraction: number) => void;
 type Stage = 'input' | 'main' | 'left' | 'left_machine' | 'arm_wait' | 'launcher' | 'right' | 'hopper_flight' | 'hopper' | 'outlet' | 'drop' | 'exit' | 'flying' | 'free';
 type Cargo = { id: string; asset: string; mesh: THREE.Group; body: RAPIER.RigidBody; collider: RAPIER.Collider; stage: Stage; held: boolean; age: number; authored: boolean; initial: THREE.Vector3; halfHeight: number; beltContact: boolean; beltImpulse: THREE.Vector3 };
 type Alien = { mesh: THREE.Group; body: RAPIER.RigidBody; phase: 'tube' | 'fall' | 'boxing' | 'waiting'; progress: number; elapsed: number };
@@ -19,7 +25,17 @@ const radians = THREE.MathUtils.degToRad;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const floorY = .155; // Wall modules start at .18: keep the main floor below their built-in slabs.
 
-export async function createFactory(host: HTMLElement, options: () => FactoryOptions): Promise<FactoryAPI> {
+// Hand the main thread back between chunks of startup work so loading UI keeps animating.
+function yieldToPage() {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (scheduler?.yield) return scheduler.yield();
+  return new Promise<void>(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(); channel.port2.postMessage(null); });
+}
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+const easeOutBack = (t: number, overshoot: number) => 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
+
+export async function createFactory(host: HTMLElement, options: () => FactoryOptions, onProgress: FactoryProgress = () => {}): Promise<FactoryAPI> {
+  let reported = 0; const report = (fraction: number) => { if (fraction > reported) { reported = Math.min(1, fraction); onProgress(reported); } };
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   const gl = renderer.getContext(); const info = gl.getExtension('WEBGL_debug_renderer_info');
   const software = info ? /SwiftShader|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : false;
@@ -37,6 +53,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const rim = new THREE.DirectionalLight(0xd8ecff, 1.4); rim.position.set(8, 9, -12); scene.add(rim);
   const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
+  manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
   const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World;
   try {
     await Promise.all([RAPIER.init(), ...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi'])].map(async asset => {
@@ -518,29 +535,105 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     for (const alien of aliens) alien.mesh.position.copy(alien.body.translation());
     updateLights(dt);
   }
+  report(.72);
   // Batch only fixed geometry. The crane, arm, and every loose prop remain independently movable.
-  objects.updateMatrixWorld(true); const batches = new Map<string, { material: THREE.Material; meshes: THREE.Mesh[]; geometries: THREE.BufferGeometry[] }>();
-  objects.traverse(o => {
-    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || o.material.transparent || o.userData.factoryLight) return;
-    const signature = (Object.entries(o.geometry.attributes) as [string, THREE.BufferAttribute][]).map(([key, value]) => `${key}:${value.itemSize}:${value.normalized}`).join('|'); const key = o.material.uuid + signature;
-    let batch = batches.get(key); if (!batch) { batch = { material: o.material, meshes: [], geometries: [] }; batches.set(key, batch); }
-    batch.meshes.push(o); batch.geometries.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
-  });
-  for (const batch of batches.values()) {
-    const merged = batch.meshes.length > 1 ? mergeGeometries(batch.geometries, false) : null; batch.geometries.forEach(g => g.dispose()); if (!merged) continue;
-    batch.meshes.forEach(mesh => mesh.removeFromParent()); const mesh = new THREE.Mesh(merged, batch.material); mesh.castShadow = true; mesh.receiveShadow = true; objects.add(mesh);
+  // Batching waits for the assembly intro, which moves each placed piece on its own.
+  function batchStatic() {
+    objects.updateMatrixWorld(true); const batches = new Map<string, { material: THREE.Material; meshes: THREE.Mesh[]; geometries: THREE.BufferGeometry[] }>();
+    objects.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || o.material.transparent || o.userData.factoryLight) return;
+      const signature = (Object.entries(o.geometry.attributes) as [string, THREE.BufferAttribute][]).map(([key, value]) => `${key}:${value.itemSize}:${value.normalized}`).join('|'); const key = o.material.uuid + signature;
+      let batch = batches.get(key); if (!batch) { batch = { material: o.material, meshes: [], geometries: [] }; batches.set(key, batch); }
+      batch.meshes.push(o); batch.geometries.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+    });
+    for (const batch of batches.values()) {
+      const merged = batch.meshes.length > 1 ? mergeGeometries(batch.geometries, false) : null; batch.geometries.forEach(g => g.dispose()); if (!merged) continue;
+      batch.meshes.forEach(mesh => mesh.removeFromParent()); const mesh = new THREE.Mesh(merged, batch.material); mesh.castShadow = true; mesh.receiveShadow = true; objects.add(mesh);
+    }
   }
   const tilt = new THREE.Vector2();
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)'); let reduced = motionQuery.matches;
   let developmentPaused = false;
   const baseOrbit = new THREE.Spherical().setFromVector3(cameraBase.clone().sub(target));
+  let batched = false;
+  function batchOnce() { if (!batched) { batched = true; batchStatic(); } }
+  // Assembly intro: the floor rises, then each piece drops in from the back of
+  // the room toward the viewer. Structures land first, then machines, fixtures
+  // and finally the cargo. The simulation holds still until everything lands.
+  type IntroPiece = { object: THREE.Object3D; position: THREE.Vector3; scale: THREE.Vector3; pivot: THREE.Vector3; visible: boolean; delay: number; duration: number; drop: number; overshoot: number };
+  const introTiming = [
+    { offset: 0, duration: .62, drop: 2.6, overshoot: .7 }, // walls, doors, catwalks
+    { offset: .12, duration: .56, drop: 2.2, overshoot: 1.2 }, // machines, belts, pipes, rigs
+    { offset: .22, duration: .5, drop: 1.8, overshoot: 1.6 }, // screens, lamps, levers, markings
+    { offset: .3, duration: .46, drop: 1.5, overshoot: 1.9 }, // loose props, cargo, aliens
+  ];
+  const cameraIntro = { theta: 0, phi: 0, zoom: 1 };
+  let intro: { time: number; playing: boolean; end: number; floorY: number; pieces: IntroPiece[] } | null = null;
+  function introTier(asset: string) {
+    if (/^(structure-|door|catwalk)/.test(asset)) return 0;
+    if (/^(conveyor|machine|scanner|hopper|pipe|crane|robot)/.test(asset)) return 1;
+    if (/^(screen|lever|warning|indicator|button)/.test(asset)) return 2;
+    return 3;
+  }
+  function prepareIntro() {
+    const assets = new Map(layout.objects.map(definition => [definition.id, definition.asset]));
+    const carried = new Map(cargo.map(item => [item.mesh as THREE.Object3D, item]));
+    const view = v3(cameraBase.x - target.x, 0, cameraBase.z - target.z).normalize();
+    scene.updateMatrixWorld(true);
+    const entries = [...objects.children, ...rigs.children, ...moving.children].filter(object => object !== floor && object !== lift).flatMap(object => {
+      const bounds = new THREE.Box3().setFromObject(object); if (bounds.isEmpty()) return [];
+      const item = carried.get(object); const asset = assets.get(object.name) ?? item?.asset ?? 'oopi';
+      const pivot = bounds.getCenter(new THREE.Vector3()); pivot.y = bounds.min.y;
+      // Production cargo and the tube's aliens follow the props, after their belts and pipes.
+      return [{ object, tier: introTier(asset), late: !item?.authored && !assets.has(object.name), pivot, depth: pivot.x * view.x + pivot.z * view.z }];
+    });
+    const nearest = Math.max(...entries.map(entry => entry.depth)); const farthest = Math.min(...entries.map(entry => entry.depth));
+    const pieces = entries.map(({ object, tier, late, pivot, depth }, index): IntroPiece => {
+      const timing = introTiming[tier]; const wave = (depth - farthest) / Math.max(nearest - farthest, 1e-3);
+      const jitter = ((Math.sin(index * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1;
+      return { object, position: object.position.clone(), scale: object.scale.clone(), pivot, visible: object.visible, delay: .24 + timing.offset + wave * .8 + jitter * .06 + (late ? .06 : 0), duration: timing.duration, drop: timing.drop, overshoot: timing.overshoot };
+    });
+    // The lift hangs from the crane's arm: it shares the crane's pivot and timing.
+    const cranePiece = pieces.find(piece => piece.object === crane);
+    if (cranePiece) pieces.push({ ...cranePiece, object: lift, position: lift.position.clone(), scale: lift.scale.clone(), visible: lift.visible });
+    intro = { time: 0, playing: false, end: Math.max(...pieces.map(piece => piece.delay + piece.duration)), floorY: floor.position.y, pieces };
+    poseIntro(0); camera.position.copy(cameraIdeal()); camera.lookAt(target);
+  }
+  function poseIntro(time: number) {
+    if (!intro) return;
+    const rise = easeOutCubic(THREE.MathUtils.clamp(time / .65, 0, 1));
+    floor.scale.set(.86 + .14 * rise, 1, .86 + .14 * rise); floor.position.y = intro.floorY - .8 * (1 - rise);
+    for (const piece of intro.pieces) {
+      const progress = THREE.MathUtils.clamp((time - piece.delay) / piece.duration, 0, 1);
+      piece.object.visible = piece.visible && progress > 0; if (!progress) continue;
+      const grow = THREE.MathUtils.lerp(.4, 1, easeOutBack(progress, piece.overshoot));
+      piece.object.scale.copy(piece.scale).multiplyScalar(grow);
+      piece.object.position.copy(piece.position).sub(piece.pivot).multiplyScalar(grow).add(piece.pivot);
+      piece.object.position.y += piece.drop * (1 - easeOutCubic(progress));
+    }
+    const settle = 1 - (1 - THREE.MathUtils.clamp(time / intro.end, 0, 1)) ** 4;
+    cameraIntro.theta = -.26 * (1 - settle); cameraIntro.phi = -.05 * (1 - settle); cameraIntro.zoom = .9 + .1 * settle;
+    if (camera.zoom !== cameraIntro.zoom) { camera.zoom = cameraIntro.zoom; camera.updateProjectionMatrix(); }
+  }
+  function completeIntro(snapCamera = false) {
+    if (!intro) return;
+    for (const piece of intro.pieces) { piece.object.position.copy(piece.position); piece.object.scale.copy(piece.scale); piece.object.visible = piece.visible; }
+    floor.scale.set(1, 1, 1); floor.position.y = intro.floorY; intro = null;
+    cameraIntro.theta = cameraIntro.phi = 0; cameraIntro.zoom = 1; camera.zoom = 1; camera.updateProjectionMatrix();
+    if (snapCamera) { camera.position.copy(cameraIdeal()); camera.lookAt(target); }
+    batchOnce(); accumulator = 0; dirty = true;
+  }
+  function cameraIdeal() {
+    const orbit = baseOrbit.clone(); orbit.theta += tilt.x * .18 + cameraIntro.theta; orbit.phi += tilt.y * .12 + cameraIntro.phi;
+    return new THREE.Vector3().setFromSpherical(orbit).add(target);
+  }
   function pointerMove(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
     tilt.set(THREE.MathUtils.clamp(event.clientX / innerWidth * 2 - 1, -1, 1), THREE.MathUtils.clamp(event.clientY / innerHeight * 2 - 1, -1, 1));
   }
   function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) tilt.set(0, 0); }
   function pointerBlur() { tilt.set(0, 0); }
-  function motionChanged() { reduced = motionQuery.matches; if (reduced) { tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
+  function motionChanged() { reduced = motionQuery.matches; if (reduced) { completeIntro(true); tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
   function resize() {
     const width = host.clientWidth; const height = host.clientHeight; if (!width || !height) return; renderer.setSize(width, height, false);
     const aspect = width / height; const vertical = Math.max(23, 29 / aspect);
@@ -571,14 +664,20 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   function animate(now: number) {
     if (disposed) return; animation = requestAnimationFrame(animate); const dt = Math.min((now - last) / 1000, .25); last = now;
     const state = options(); applyTheme(state.theme); if (!visible || !inView || lost) return;
-    if (!state.paused && !reduced && !developmentPaused) { accumulator += dt * state.speed; let iterations = 0; while (accumulator >= 1 / 60 && iterations++ < 15) { step(1 / 60); accumulator -= 1 / 60; } } else accumulator = 0;
+    const assembling = !!intro?.playing;
+    if (intro?.playing) {
+      // Cap the step so a slow first frame cannot skip the start of the intro.
+      intro.time += Math.min(dt, 1 / 20);
+      if (intro.time >= intro.end) completeIntro(); else poseIntro(intro.time);
+    }
+    const running = !state.paused && !reduced && !developmentPaused && !intro;
+    if (running) { accumulator += dt * state.speed; let iterations = 0; while (accumulator >= 1 / 60 && iterations++ < 15) { step(1 / 60); accumulator -= 1 / 60; } } else accumulator = 0;
     let cameraChanged = false;
     if (!reduced) {
-      const orbit = baseOrbit.clone(); orbit.theta += tilt.x * .18; orbit.phi += tilt.y * .12;
-      const ideal = new THREE.Vector3().setFromSpherical(orbit).add(target);
+      const ideal = cameraIdeal();
       cameraChanged = camera.position.distanceTo(ideal) > .003; camera.position.lerp(ideal, 1 - Math.exp(-dt * 4.5)); camera.lookAt(target);
     }
-    if ((!state.paused && !reduced && !developmentPaused) || cameraChanged || dirty) { renderer.render(scene, camera); dirty = false; }
+    if (running || assembling || cameraChanged || dirty) { renderer.render(scene, camera); dirty = false; }
   }
   const getState: FactoryState = () => ({
     boxes: cargo.filter(c => !c.authored).map(c => { const p = c.body.translation(); return { id: c.id, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic(), stage: c.stage }; }),
@@ -593,6 +692,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); updateCrane(0); updateArm(0); updateLights(0); dirty = true;
   }
   const api: FactoryAPI = {
+    play() { if (intro && !intro.playing) { intro.playing = true; last = performance.now(); } },
     dispose() {
       disposed = true; cancelAnimationFrame(animation); observer.disconnect(); intersection.disconnect();
       window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerout', pointerLeave); window.removeEventListener('blur', pointerBlur); motionQuery.removeEventListener('change', motionChanged);
@@ -606,19 +706,31 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   updateCrane(0); updateArm(0);
   // Prepare an operating factory before its first visible frame. Running the
   // real simulation preserves belt contacts, suspended cargo, and rig poses.
-  for (let frame = 0; frame < 35 * 60; frame++) step(1 / 60);
-  applyTheme(options().theme); renderer.render(scene, camera);
+  // The work is split into short chunks so the page stays responsive meanwhile.
+  const prewarmFrames = 35 * 60; let chunkStart = performance.now();
+  for (let frame = 0; frame < prewarmFrames; frame++) {
+    step(1 / 60);
+    if (performance.now() - chunkStart > 12 && !document.hidden) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
+  }
+  applyTheme(options().theme);
+  // Compile shaders off the main thread where supported, then draw once with
+  // every piece in place so shadow programs are ready before the reveal.
+  try { await renderer.compileAsync(scene, camera); } catch { /* The first render compiles them instead. */ }
+  renderer.render(scene, camera);
+  if (reduced) batchOnce(); else { prepareIntro(); renderer.render(scene, camera); }
+  report(1);
   last = performance.now(); animation = requestAnimationFrame(animate);
   if (import.meta.env.DEV) {
     const cargoContacts = (item: Cargo) => { let count = 0; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { count += manifold.numContacts(); })); return count; };
     (window as unknown as { __factory: unknown }).__factory = {
-    state: getState, reset: resetFactory, pause(paused = true) { developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, camera: camera.position.toArray(), reduced }), advance(seconds: number) { for (let i = 0; i < seconds * 60; i++) step(1 / 60); renderer.render(scene, camera); dirty = true; },
+    state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, camera: camera.position.toArray(), reduced }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); renderer.render(scene, camera); dirty = true; },
     project(x: number, y: number, z: number) { const p = v3(x, y, z).project(camera); const rect = canvas.getBoundingClientRect(); return { x: rect.left + (p.x + 1) * rect.width / 2, y: rect.top + (1 - p.y) * rect.height / 2 }; },
     rig: () => ({ tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), crane: lift.position.toArray(), paths, tubePoints: tubePoints.map(p => p.toArray()), aliens: aliens.map(a => ({ phase: a.phase, position: a.body.translation() })) }),
     lighting: () => factoryLights.inspect(),
+    introFrame(time: number) { if (!intro) return null; intro.playing = false; poseIntro(time); camera.position.copy(cameraIdeal()); camera.lookAt(target); renderer.render(scene, camera); return { end: intro.end, pieces: intro.pieces.length, shown: intro.pieces.filter(piece => piece.object.visible).length, floor: floor.scale.x }; },
     motion: () => ({ crane: { phase: craneState.state, goal: craneState.goal.toArray(), magnet: magnet.localToWorld(v3(0, -.9, 0)).toArray(), rope: { points: rope.points.map(p => p.toArray()), length: rope.length, attachment: magnet.getWorldPosition(new THREE.Vector3()).toArray(), velocity: magnetVelocity.toArray() }, item: craneState.carried?.id }, arm: { phase: armState.state, goal: armState.goal.toArray(), tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), angles: [joints[0].rotation.y, joints[1].rotation.z, joints[2].rotation.z], opening: armState.opening, fingers: fingers.map(({ pivot }) => ({ rotation: pivot.quaternion.toArray(), tip: pivot.localToWorld(v3(0, .3, 0)).toArray() })), item: armState.carried?.id }, boxes: cargo.filter(c => !c.authored).map(c => ({ id: c.id, stage: c.stage, held: c.held, position: Object.values(c.body.translation()), velocity: Object.values(c.body.linvel()), rotation: Object.values(c.body.rotation()), angularVelocity: Object.values(c.body.angvel()), contacts: cargoContacts(c), bottom: new THREE.Box3().setFromObject(c.mesh).min.y, beltContact: c.beltContact, beltImpulse: c.beltImpulse.toArray(), visible: c.mesh.visible, dynamic: c.body.isDynamic() })) }),
-    probeCargo(position: [number, number, number], velocity: [number, number, number], rotation: [number, number, number, number], stage: Stage = 'outlet') { const item = createBox(v3(...position), stage); if (!item) throw Error('Cargo limit reached'); item.body.setLinvel(v3(...velocity), true); item.body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true); item.mesh.quaternion.copy(item.body.rotation()); return item.id; },
-    trace(seconds: number) { const frames = []; for (let i = 0; i < Math.round(seconds * 60); i++) { step(1 / 60); frames.push((window as unknown as { __factory: { motion(): unknown } }).__factory.motion()); } renderer.render(scene, camera); return frames; },
+    probeCargo(position: [number, number, number], velocity: [number, number, number], rotation: [number, number, number, number], stage: Stage = 'outlet') { completeIntro(true); const item = createBox(v3(...position), stage); if (!item) throw Error('Cargo limit reached'); item.body.setLinvel(v3(...velocity), true); item.body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true); item.mesh.quaternion.copy(item.body.rotation()); return item.id; },
+    trace(seconds: number) { completeIntro(true); const frames = []; for (let i = 0; i < Math.round(seconds * 60); i++) { step(1 / 60); frames.push((window as unknown as { __factory: { motion(): unknown } }).__factory.motion()); } renderer.render(scene, camera); return frames; },
     contacts(id: string) { const item = cargo.find(c => c.id === id); if (!item) return []; const contacts: unknown[] = []; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { if(manifold.numContacts()) contacts.push({owner: colliderOwners.get(collider.handle), normal: manifold.normal(), count: manifold.numContacts()}); })); return contacts; },
     propPose(id: string) { const item = cargo.find(c => c.authored && c.id === id); if (!item) return null; const bounds = new THREE.Box3().setFromObject(item.mesh); return { position: Object.values(item.body.translation()), rotation: Object.values(item.body.rotation()), velocity: Object.values(item.body.linvel()), bottom: bounds.min.y, bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() }, dynamic: item.body.isDynamic() }; },
   };

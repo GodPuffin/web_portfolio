@@ -284,3 +284,52 @@ test('system dark mode and reduced motion are honored without factory controls',
   expect((await state(page)).time).toBe(before.time); expect(await page.evaluate(() => (window as any).__factory.appearance().camera)).toEqual(camera);
   await expect(page.locator('.factory-stage button')).toHaveCount(0);
 });
+
+test('factory assembles from an empty floor before production resumes', async ({ page }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.locator('.factory-loader [role=progressbar]')).toBeAttached();
+  await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
+  // Hold the intro at its first frame: only the floor is there and production waits.
+  const start = await page.evaluate(() => { const f = (window as any).__factory; return { time: f.state().time, frame: f.introFrame(0) }; });
+  expect(start.frame).not.toBeNull(); expect(start.frame.shown).toBe(0); expect(start.frame.floor).toBeLessThan(1);
+  expect(start.frame.end).toBeGreaterThan(1); expect(start.frame.end).toBeLessThan(2.5);
+  const middle = await page.evaluate(end => (window as any).__factory.introFrame(end / 2), start.frame.end);
+  expect(middle.shown).toBeGreaterThan(0); expect(middle.shown).toBeLessThan(middle.pieces);
+  await page.locator('.factory-host').screenshot({ path: testInfo.outputPath('factory-assembling.png') });
+  const landed = await page.evaluate(end => (window as any).__factory.introFrame(end), start.frame.end);
+  expect(landed.shown).toBeGreaterThanOrEqual(landed.pieces - 3); expect(landed.floor).toBe(1);
+  await page.waitForTimeout(400); expect((await state(page)).time).toBe(start.time);
+  await expect(page.locator('.factory-loader')).toHaveCount(0);
+  expect(await page.locator('.factory-host canvas').evaluate(el => getComputedStyle(el).opacity)).toBe('1');
+  // Finishing the intro restores every authored transform and starts the line.
+  await page.evaluate(() => { const f = (window as any).__factory; f.pause(); f.pause(false); });
+  expect((await state(page)).placedObjects).toBe(129);
+  await expect.poll(async () => (await state(page)).time, { timeout: 20000 }).toBeGreaterThan(start.time);
+  expect(errors).toEqual([]);
+});
+
+test('project rows ease open and closed, and toggle instantly with reduced motion', async ({ page }) => {
+  await page.goto('/');
+  const row = page.locator('.project-row').filter({ hasText: 'Argus' }); const summary = row.locator('summary');
+  const closed = (await row.boundingBox())!.height;
+  await summary.click();
+  await expect(row).toHaveAttribute('data-animating', '');
+  expect(await row.evaluate(el => (el as HTMLDetailsElement).open)).toBe(true);
+  await expect(row).not.toHaveAttribute('data-animating');
+  await expect(row).toHaveAttribute('data-expanded', 'true');
+  const open = (await row.boundingBox())!.height; expect(open).toBeGreaterThan(closed + 60);
+  await expect(row.getByRole('link', { name: 'Devpost', exact: true })).toBeVisible();
+  // Clicking again mid-way reverses from the current height and ends closed.
+  await summary.click(); await page.waitForTimeout(80); await summary.click(); await page.waitForTimeout(80); await summary.click();
+  await expect(row).not.toHaveAttribute('data-animating');
+  expect(await row.evaluate(el => (el as HTMLDetailsElement).open)).toBe(false);
+  await expect(row).not.toHaveAttribute('data-expanded');
+  expect(Math.abs((await row.boundingBox())!.height - closed)).toBeLessThan(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await summary.click();
+  await expect(row).not.toHaveAttribute('data-animating');
+  expect(await row.evaluate(el => (el as HTMLDetailsElement).open)).toBe(true);
+  await expect(row).toHaveAttribute('data-expanded', 'true');
+  expect((await row.boundingBox())!.height).toBeGreaterThan(closed + 60);
+});

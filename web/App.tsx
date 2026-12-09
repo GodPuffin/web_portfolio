@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowUpRight, Download, Mail, MoonStar, Plus, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, Mail, MoonStar, Sun } from 'lucide-react';
 import { Github, Instagram, Linkedin } from './BrandIcons';
 import { projects, experience, techColor } from './data';
-const Factory = lazy(() => import('./Factory'));
+import Factory from './Factory';
+import { ProjectRow } from './ProjectRow';
 const themeKey = 'portfolio-color-scheme';
 function initialTheme(): 'light' | 'dark' {
   const scheme = document.documentElement.dataset.scheme;
@@ -37,16 +38,13 @@ export default function App() {
           <p>When I’m not coding, you can find me <span className="accent-teal">skiing</span>, <span className="accent-indigo">sailing</span>, or <span className="accent-brown">rock climbing</span>.</p>
         </div>
         <div className="factory-stage">
-          <Suspense fallback={<div className="scene-state" role="status">Loading the factory…</div>}><Factory theme={theme} /></Suspense>
+          <Factory theme={theme} />
         </div>
       </section>
       <div className="portfolio-sections">
         <section id="projects" aria-labelledby="projects-title">
           <h2 id="projects-title"><span aria-hidden="true">🚀</span> Projects</h2>
-          <div className="project-list">{projects.map(project => <details className="project-row" key={project.title}>
-            <summary><span className="project-title">{project.title}</span><span className="project-type">{project.type}</span><Plus size={15} aria-hidden="true" /></summary>
-            <div className="project-details"><p>{project.description}</p><div className="technologies">{project.tech.map(tech => <span className={`tech-tag accent-${techColor(tech)}`} key={tech}>{tech}</span>)}</div>{project.links.length > 0 && <div className="project-links">{project.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label}<ArrowUpRight size={14} /></a>)}</div>}</div>
-          </details>)}</div>
+          <div className="project-list">{projects.map(project => <ProjectRow project={project} key={project.title} />)}</div>
         </section>
         <div className="background-sections">
           <section aria-labelledby="experience-title">
