@@ -1,6 +1,6 @@
 # Marcus Lee — Factory portfolio
 
-A React, TypeScript, Vite, Three.js and Rapier portfolio with Neue Montreal typography, colored skill tags, light/dark themes, and an automatic physics factory beside the introduction.
+A React, TypeScript, Vite, Three.js and Rapier portfolio with Neue Montreal typography, colored skill tags, light/dark themes, English and French text, and an automatic physics factory beside the introduction.
 
 ## Run locally
 
@@ -26,7 +26,7 @@ The approved layout in `web/approved-layout.json` contains 129 placed assets. Se
 
 Conveyor traction acts only while cargo touches a belt. Gravity and collisions determine height, tilt, ramps, drops, and flight. Boxes stay visible through windowed machines, and machine transitions occur inside their shells. The alien on the box pile has flat collision soles, increased grip and damping, no bounce, and initial clearance above its supporting box.
 
-The factory starts with its actual simulation already populated. While it loads, a small conveyor shows real progress; the physics warm-up runs in short chunks so the page stays responsive. Once ready, the factory assembles itself: the floor rises, then walls, machines, fixtures and cargo drop in from the back of the room toward the viewer while the camera settles, and production resumes when everything has landed. Wall lamps, traffic indicators, scanner spill and six distinct screens respond to the production state. Page-wide mouse movement gently changes the viewing angle. The factory has no grabbing or scene controls; reduced motion displays its populated state without animation. Project and experience rows start collapsed, ease open and closed with a short staggered reveal, and toggle instantly with reduced motion. Dark mode persists across visits.
+The factory starts with its actual simulation already populated. While it loads, a small conveyor shows real progress; the physics warm-up runs in short chunks so the page stays responsive. Once ready, the factory assembles itself: the floor rises, then walls, machines, fixtures and cargo drop in from the back of the room toward the viewer while the camera settles, and production resumes when everything has landed. Wall lamps, traffic indicators, scanner spill and six distinct screens respond to the production state. Page-wide mouse movement gently changes the viewing angle, and in dark mode a small warm light follows the mouse over the factory. The factory has no grabbing or scene controls; reduced motion displays its populated state without animation. Project and experience rows start collapsed, ease open and closed with a short staggered reveal, and toggle instantly with reduced motion. Dark mode and the chosen language persist across visits; English is the default. On narrow phones the header drops the name and keeps only its buttons.
 
 Rendering uses soft PCF shadows, neutral tone mapping, a tiled floor, a contact shadow under the slab, and clear physical glass with a lit rim. `web/factory-look.ts` adds post-processing in three quality tiers:
 
@@ -43,7 +43,11 @@ npx playwright install --with-deps chromium
 npm run test:e2e
 ```
 
-The suite checks both production routes, startup cargo, the assembly intro, project and experience row animations, rendering quality tiers, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and the footer. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
+The suite checks both production routes, startup cargo, the assembly intro, project and experience row animations, rendering quality tiers, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, the cursor light, both languages, reduced motion, responsive layout, and the footer. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
+
+## Share card
+
+`public/og-card.jpg` is the 1200×630 image shown when the site is linked. To redraw it from the current factory, start the dev server with `npm run dev -- --port 5174`, then run `npm run og-card`. The card's text lives in `scripts/og-card.mjs`.
 
 ## Assets
 

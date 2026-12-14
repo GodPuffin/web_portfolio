@@ -111,6 +111,10 @@ test('minimal portfolio has inline projects, work, education and the footer; mob
   await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
   await page.evaluate(() => (window as any).__factory.pause());
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Without room for the name beside the buttons, the header keeps only the buttons, on one row.
+  await expect(page.locator('.wordmark')).toBeHidden();
+  const buttons = await page.locator('.site-header .social-icon').evaluateAll(icons => icons.map(icon => { const box = icon.getBoundingClientRect(); return { top: Math.round(box.top), right: box.right }; }));
+  expect(buttons).toHaveLength(7); expect(new Set(buttons.map(button => button.top)).size).toBe(1); expect(Math.max(...buttons.map(button => button.right))).toBeLessThanOrEqual(390);
   // The two footer notes fit side by side on a phone.
   const footerTops = await page.locator('.site-footer > span').evaluateAll(spans => spans.map(span => Math.round(span.getBoundingClientRect().top)));
   expect(new Set(footerTops).size).toBe(1);
@@ -260,7 +264,8 @@ test('theme changes the factory materials and light, persists, and camera reacts
   const dark = await page.evaluate(() => (window as any).__factory.appearance());
   expect(dark.materialColor).not.toBe(light.materialColor); expect(dark.sunlight).toBeLessThan(light.sunlight); expect(dark.floorColor).toBe(dark.wallFloorColor);
   expect((await state(page)).boxes).toEqual(before.boxes); expect((await state(page)).time).toBe(before.time);
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(36, 36, 36)');
+  // The page background eases between themes over .2s.
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(36, 36, 36)');
   const settledCamera = async () => {
     let previous: number[] | undefined, stableSamples = 0;
     await expect.poll(async () => {
@@ -358,4 +363,41 @@ test('quality tiers add occlusion, tilt-shift and dark-only bloom without errors
   await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
   expect(await page.evaluate(() => (window as any).__factory.appearance().post)).toEqual({ quality: 'medium', occlusion: true, bloom: true, tiltShift: false });
   expect(errors).toEqual([]);
+});
+
+test('language button switches the page to French and back, and remembers the choice', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.getByRole('button', { name: 'Lire en français' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  for (const name of ['Projets', 'Expérience', 'Formation']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Bonjour, je suis Marcus');
+  await expect(page.locator('.factory-host canvas')).toHaveAttribute('aria-label', /^Usine animée/, { timeout: 45000 });
+  const row = page.locator('.project-row').filter({ hasText: 'Txt2CAD' }); await row.locator('summary').click();
+  await expect(row.getByText('CAO', { exact: true })).toBeVisible(); await expect(row.getByRole('link', { name: 'Devpost' })).toBeVisible();
+  await expect(page.locator('.site-footer')).toContainText('Fait à Montréal.'); await expect(page.locator('.site-footer')).toContainText(/Mis à jour le \d{4}-\d{2}-\d{2}/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(page.getByRole('heading', { name: 'Projets', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Read in English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+});
+
+test('in dark mode a small light follows the mouse over the factory, and only there', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await ready(page);
+  const light = () => page.evaluate(() => (window as any).__factory.appearance().cursorLight as { intensity: number; position: number[] });
+  const stage = (await page.locator('.factory-stage').boundingBox())!;
+  await page.mouse.move(stage.x + stage.width * .5, stage.y + stage.height * .55);
+  await expect.poll(async () => (await light()).intensity).toBeGreaterThan(15);
+  const first = (await light()).position;
+  await page.mouse.move(stage.x + stage.width * .3, stage.y + stage.height * .62, { steps: 3 });
+  await expect.poll(async () => Math.hypot(...(await light()).position.map((value, i) => value - first[i]))).toBeGreaterThan(2);
+  // Off the factory it fades out, and in light mode it stays dark.
+  await page.mouse.move(stage.x - 200, stage.y + stage.height * .5);
+  await expect.poll(async () => (await light()).intensity).toBe(0);
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await page.mouse.move(stage.x + stage.width * .5, stage.y + stage.height * .55); await page.waitForTimeout(800);
+  expect((await light()).intensity).toBe(0);
 });

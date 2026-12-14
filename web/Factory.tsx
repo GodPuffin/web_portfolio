@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Box } from 'lucide-react';
 import type { FactoryAPI, FactoryOptions } from './factory-engine';
 import { FactoryLoader } from './FactoryLoader';
+import { ui, useLang } from './i18n';
 
 export default function Factory({ theme }: { theme: 'light' | 'dark' }) {
+  const t = ui[useLang()];
   const host = useRef<HTMLDivElement>(null);
   const loader = useRef<HTMLDivElement>(null);
   const api = useRef<FactoryAPI | null>(null);
@@ -27,6 +29,8 @@ export default function Factory({ theme }: { theme: 'light' | 'dark' }) {
     }).catch(error => { console.error('Factory could not start:', error); if (!cancelled) setStatus('error'); });
     return () => { cancelled = true; api.current?.dispose(); api.current = null; };
   }, []);
+  // The engine labels its canvas in English; keep the label in the page's language.
+  useEffect(() => { host.current?.querySelector('canvas')?.setAttribute('aria-label', t.scene); }, [t, status]);
   useEffect(() => {
     if (status !== 'ready') return;
     // The canvas starts fading in with this commit; begin the assembly with it.
@@ -36,7 +40,7 @@ export default function Factory({ theme }: { theme: 'light' | 'dark' }) {
   }, [status]);
   return <div className="factory-host" data-status={status} ref={host}>
     {status === 'error'
-      ? <div className="scene-state" role="status"><Box size={28} /><span>The factory couldn’t start.</span><small>Try a browser with WebGL enabled.</small></div>
+      ? <div className="scene-state" role="status"><Box size={28} /><span>{t.failed}</span><small>{t.failedHint}</small></div>
       : loaderMounted && <FactoryLoader ref={loader} leaving={status === 'ready'} />}
   </div>;
 }

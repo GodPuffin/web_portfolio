@@ -60,6 +60,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const sun = new THREE.DirectionalLight(0xfff5ea, 3); sun.position.set(-8, 20, 12); sun.castShadow = true; sun.shadow.radius = 3;
   sun.shadow.mapSize.set(constrained ? 1024 : 2048, constrained ? 1024 : 2048); sun.shadow.camera.left = -18; sun.shadow.camera.right = 18; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; scene.add(sun);
   const rim = new THREE.DirectionalLight(0xd8ecff, 1.4); rim.position.set(8, 9, -12); scene.add(rim);
+  // In dark mode a small warm light follows the mouse over the factory. It stays in the scene,
+  // dark while unused, so the light count every shader was compiled for never changes.
+  const cursorLight = new THREE.PointLight(0xffd3a1, 0, 6.5, 2); scene.add(cursorLight);
   const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
   manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
@@ -667,12 +670,36 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     const orbit = baseOrbit.clone(); orbit.theta += tilt.x * .18 + cameraIntro.theta; orbit.phi += tilt.y * .12 + cameraIntro.phi;
     return new THREE.Vector3().setFromSpherical(orbit).add(target);
   }
+  const mouse = { x: 0, y: 0, present: false };
   function pointerMove(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
     tilt.set(THREE.MathUtils.clamp(event.clientX / innerWidth * 2 - 1, -1, 1), THREE.MathUtils.clamp(event.clientY / innerHeight * 2 - 1, -1, 1));
+    mouse.x = event.clientX; mouse.y = event.clientY; mouse.present = true;
   }
-  function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) tilt.set(0, 0); }
-  function pointerBlur() { tilt.set(0, 0); }
+  function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) { tilt.set(0, 0); mouse.present = false; } }
+  function pointerBlur() { tilt.set(0, 0); mouse.present = false; }
+  // The light hangs above the point under the cursor, found on a plane about knee height to the
+  // machines so it sits near their tops when pointing at one. Returns whether the frame changed.
+  const cursorRay = new THREE.Raycaster(); const cursorPlane = new THREE.Plane(v3(0, 1, 0), -(floorY + .45)); const cursorPoint = new THREE.Vector3(); const cursorNdc = new THREE.Vector2();
+  const cursorGlow = { level: 0, peak: 20, lift: 1.4 };
+  function updateCursorLight(dt: number) {
+    let over = false;
+    if (mouse.present && currentTheme === 'dark') {
+      const rect = canvas.getBoundingClientRect();
+      over = mouse.x >= rect.left && mouse.x <= rect.right && mouse.y >= rect.top && mouse.y <= rect.bottom;
+      if (over) {
+        cursorNdc.set((mouse.x - rect.left) / rect.width * 2 - 1, 1 - (mouse.y - rect.top) / rect.height * 2); cursorRay.setFromCamera(cursorNdc, camera);
+        if (cursorRay.ray.intersectPlane(cursorPlane, cursorPoint)) {
+          cursorPoint.y += cursorGlow.lift;
+          if (cursorGlow.level === 0) cursorLight.position.copy(cursorPoint); else cursorLight.position.lerp(cursorPoint, 1 - Math.exp(-dt * 16));
+        }
+      }
+    }
+    const goal = over ? 1 : 0; const before = cursorGlow.level;
+    cursorGlow.level += (goal - cursorGlow.level) * (1 - Math.exp(-dt * 7)); if (Math.abs(goal - cursorGlow.level) < .004) cursorGlow.level = goal;
+    cursorLight.intensity = cursorGlow.peak * cursorGlow.level;
+    return cursorGlow.level !== before || (over && cursorLight.position.distanceToSquared(cursorPoint) > 1e-6);
+  }
   function motionChanged() { reduced = motionQuery.matches; if (reduced) { completeIntro(true); tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
   // Where the slab and its shadow reach on screen at any mouse tilt, so the
   // frustum keeps the whole platform, halo included, inside the canvas.
@@ -752,7 +779,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       const ideal = cameraIdeal();
       cameraChanged = camera.position.distanceTo(ideal) > .003; camera.position.lerp(ideal, 1 - Math.exp(-dt * 4.5)); camera.lookAt(target);
     }
-    if (running || assembling || cameraChanged || dirty) { draw(); dirty = false; }
+    const lit = updateCursorLight(dt);
+    if (running || assembling || cameraChanged || lit || dirty) { draw(); dirty = false; }
     if (running) governQuality(dt);
   }
   const getState: FactoryState = () => ({
@@ -806,7 +834,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   if (import.meta.env.DEV) {
     const cargoContacts = (item: Cargo) => { let count = 0; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { count += manifold.numContacts(); })); return count; };
     (window as unknown as { __factory: unknown }).__factory = {
-    state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, camera: camera.position.toArray(), reduced, post: post.inspect() }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); draw(); dirty = true; },
+    state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, cursorLight: { intensity: cursorLight.intensity, position: cursorLight.position.toArray() }, camera: camera.position.toArray(), reduced, post: post.inspect() }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); draw(); dirty = true; },
     project(x: number, y: number, z: number) { const p = v3(x, y, z).project(camera); const rect = canvas.getBoundingClientRect(); return { x: rect.left + (p.x + 1) * rect.width / 2, y: rect.top + (1 - p.y) * rect.height / 2 }; },
     rig: () => ({ tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), crane: lift.position.toArray(), paths, tubePoints: tubePoints.map(p => p.toArray()), aliens: aliens.map(a => ({ phase: a.phase, position: a.body.translation() })) }),
     introFrame(time: number) { if (!intro) return null; intro.playing = false; poseIntro(time); camera.position.copy(cameraIdeal()); camera.lookAt(target); draw(); return { end: intro.end, pieces: intro.pieces.length, shown: intro.pieces.filter(introShown).length, floor: floor.scale.x }; },
