@@ -11,14 +11,14 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The portfolio is at `/`; the complete layout editor is at `/editor`.
+Open the URL printed by Vite.
 
 ```sh
 npm run build
 npm run preview
 ```
 
-The build produces `dist/`, including an explicit `/editor/index.html`. Vercel uses the checked-in `vercel.json` to install and build the static site. Generated output and private Sites hosting configuration are not committed here.
+The build produces `dist/`, and the footer shows the build date as the site's last update. Vercel uses the checked-in `vercel.json` to install and build the static site. Generated output and private Sites hosting configuration are not committed here.
 
 ## Factory
 
@@ -36,10 +36,6 @@ Rendering uses soft PCF shadows, neutral tone mapping, a tiled floor, a contact 
 
 Desktop browsers start on high, touch devices on medium, and software renderers on low. If frames stay slow, the factory steps down a tier. Add `?quality=low`, `?quality=medium` or `?quality=high` to the URL to force a tier.
 
-## Layout editor
-
-Browse all supplied assets, place and rotate props, use optional snapping, and select multiple scene-picker entries to move them together. Locked elements, undo, and JSON import/export are supported. Development builds can save layouts to `layouts/factory-layout.json`; a static deployment uses local storage and JSON import/export.
-
 ## Verify
 
 ```sh
@@ -47,8 +43,8 @@ npx playwright install --with-deps chromium
 npm run test:e2e
 ```
 
-The suite checks both production routes, startup cargo, the assembly intro, project row animations, rendering quality tiers, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and editor multiselection. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
+The suite checks both production routes, startup cargo, the assembly intro, project row animations, rendering quality tiers, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and the footer. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
 
 ## Assets
 
-The Kenney Factory Kit models and editor preview images are included for a self-contained build. See `public/models/LICENSE.txt` for the asset license.
+The Kenney Factory Kit models are included for a self-contained build. See `public/models/LICENSE.txt` for the asset license.

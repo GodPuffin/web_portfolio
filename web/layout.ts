@@ -1,7 +1,5 @@
 import assets from './assets.json' with { type: 'json' };
 
-export const ASSETS = assets;
-export const CATEGORIES = ['All assets', ...new Set(assets.map(asset => asset.category))];
 export const ROLES = ['Decoration', 'Alien entry', 'Conveyor', 'Boxing station', 'Robot arm', 'Crane', 'Sorter', 'Launcher'] as const;
 export type Vec3 = [number, number, number];
 export type LayoutObject = {
@@ -14,14 +12,6 @@ export type Layout = {
   floor: { width: number; depth: number; color: string };
   objects: LayoutObject[];
 };
-export const STORAGE_KEY = 'marcus.factory.layout.v1';
-export function emptyLayout(): Layout {
-  return { version: 1, assetPack: 'kenney-factory-kit-3.0', name: 'My factory', notes: '', floor: { width: 20, depth: 16, color: '#d4c8e5' }, objects: [] };
-}
-export function newObject(asset: string, position: Vec3 = [0, .18, 0]): LayoutObject {
-  return { id: crypto.randomUUID(), asset, name: assets.find(a => a.id === asset)?.label ?? asset, position, rotation: [0, 0, 0], scale: [1, 1, 1], visible: true, locked: false, role: 'Decoration', notes: '' };
-}
-export function cloneLayout(layout: Layout): Layout { return structuredClone(layout); }
 export function parseLayout(value: unknown): Layout {
   if (!value || typeof value !== 'object') throw new Error('Choose a factory layout JSON file.');
   const data = value as Record<string, unknown>;

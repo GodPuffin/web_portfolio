@@ -91,21 +91,20 @@ test('automatic production loop completes both branches with physical cargo and 
   await page.screenshot({ path:testInfo.outputPath('portfolio-final-desktop.png'),fullPage:true });
   expect(errors).toEqual([]);
 });
-test('minimal portfolio has inline projects, work and education; mobile fits and editor stays available', async ({ page }, testInfo) => {
+test('minimal portfolio has inline projects, work, education and the footer; mobile fits', async ({ page }, testInfo) => {
   const errors: string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await ready(page);
   for (const name of ['Projects','Experience','Education']) await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
   await page.locator('summary').filter({hasText:'Txt2Cad'}).click();
   await expect(page.getByRole('link',{name:'Devpost',exact:true})).toHaveAttribute('href','https://devpost.com/software/txt2cad');
-  await expect(page.getByRole('link',{name:'Layout editor',exact:true})).toHaveAttribute('href','/editor');
+  const footer = page.locator('.site-footer');
+  await expect(footer).toContainText('Made in Montreal.'); await expect(footer).toContainText(/Updated on \d{4}-\d{2}-\d{2}/);
+  await expect(footer.getByRole('link')).toHaveCount(0); await expect(page.getByText('Layout editor')).toHaveCount(0);
   await page.setViewportSize({width:390,height:1000}); await page.goto('/');
   await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
   await page.evaluate(() => (window as any).__factory.pause());
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:testInfo.outputPath('portfolio-final-mobile.png'),fullPage:true});
-  await page.getByRole('link',{name:'Layout editor',exact:true}).click();
-  await page.getByRole('button',{name:'Toggle asset panel',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Place Box small',exact:true})).toBeEnabled({timeout:30000});
   expect(errors).toEqual([]);
 });
 

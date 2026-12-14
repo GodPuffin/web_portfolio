@@ -4,6 +4,9 @@ import { Github, Instagram, Linkedin } from './BrandIcons';
 import { projects, experience, techColor } from './data';
 import Factory from './Factory';
 import { ProjectRow } from './ProjectRow';
+
+// The build date, shown in the visitor's own timezone as YYYY-MM-DD.
+const updated = new Date(__BUILD_TIME__).toLocaleDateString('en-CA');
 const themeKey = 'portfolio-color-scheme';
 function initialTheme(): 'light' | 'dark' {
   const scheme = document.documentElement.dataset.scheme;
@@ -66,6 +69,6 @@ export default function App() {
         </div>
       </div>
     </main>
-    <footer className="site-footer"><span>© {new Date().getFullYear()} Marcus Lee</span><div><a href="/resume.pdf" target="_blank" rel="noreferrer">Resume</a><a href="https://www.linkedin.com/in/marcus-m-lee/" target="_blank" rel="noreferrer">LinkedIn</a><a href="/editor">Layout editor</a></div></footer>
+    <footer className="site-footer"><span>Made in Montreal.</span><span>Updated on <time dateTime={__BUILD_TIME__}>{updated}</time></span></footer>
   </div>;
 }

@@ -55,7 +55,6 @@ svg { flex-shrink: 0; }
 @keyframes crate-ride { 0% { transform: translateX(-12px); } 100% { transform: translateX(150px); } }
 .scene-state { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; flex-direction: column; gap: 13px; color: var(--muted); font-size: 14px; text-align: center; }
 .scene-state small { max-width: 260px; line-height: 1.5; font-size: 12px; }
-.spin { animation: spin 1.4s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 .portfolio-sections { border-top: 1px solid var(--line); padding-top: 35px; display: grid; grid-template-columns: 1fr 1fr; gap: 60px; }
 h2 { font-size: 24px; line-height: 1.4; font-weight: 700; letter-spacing: -.5px; margin: 0 0 15px; }
 h2>span { font-size: 19px; margin-right: 8px; }
@@ -91,7 +90,6 @@ h3 { font-size: 18px; font-weight: 500; letter-spacing: -.1px; margin: 0; }
 .row-description+.row-description { margin-top: 12px; }
 .experience-tags { margin: 12px 0 0; }
 .site-footer { border-top: 1px solid var(--line); margin-top: 65px; padding: 25px 0 40px; display: flex; justify-content: space-between; gap: 20px; font-size: 13px; color: var(--muted); }
-.site-footer>div { display: flex; gap: 24px; }
 @media(min-width:1800px) { .hero { min-height: 780px; }.factory-stage { height: 780px; } }
 @media(max-width:1100px) { .portfolio { width: calc(100% - 80px); }.hero { grid-template-columns: 41% 59%; min-height: 570px; margin-bottom: 45px; }.factory-stage { height: 570px; }.intro { padding-right: 12px; }.intro h1 { font-size: 34px; }.intro p { font-size: 18px; }.portfolio-sections { gap: 35px; }.project-title { font-size: 17px; }.project-type { font-size: 13px; }.row-heading { flex-wrap: wrap; gap: 3px 15px; } }
 @media(max-width:740px) { .portfolio { width: calc(100% - 44px); }.site-header { min-height: 94px; gap: 12px; }.wordmark { font-size: 18px; }.site-header nav { gap: 5px; }.social-icon { width: 33px; height: 33px; border-radius: 10px; }.social-icon svg { width: 18px; height: 18px; }.theme-toggle { margin-left: 2px; }.hero { display: flex; flex-direction: column; align-items: stretch; min-height: 0; margin-bottom: 32px; }.intro { padding: 30px 0 0; }.intro h1 { font-size: 36px; letter-spacing: -.9px; margin-bottom: 24px; }.intro p { font-size: 19px; line-height: 1.55; max-width: 540px; margin-bottom: 17px; }.factory-stage { height: 355px; margin: 10px -15px 0; }.portfolio-sections { grid-template-columns: 1fr; gap: 38px; padding-top: 25px; }.project-row summary { gap: 10px; }.project-title { font-size: 18px; }.background-sections { gap: 30px; }.site-footer { margin-top: 40px; padding: 20px 0 30px; flex-direction: column; gap: 15px; } }
