@@ -62,7 +62,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const rim = new THREE.DirectionalLight(0xd8ecff, 1.4); rim.position.set(8, 9, -12); scene.add(rim);
   // In dark mode a small warm light follows the mouse over the factory. It stays in the scene,
   // dark while unused, so the light count every shader was compiled for never changes.
-  const cursorLight = new THREE.PointLight(0xffd3a1, 0, 6.5, 2); scene.add(cursorLight);
+  const cursorLight = new THREE.PointLight(0xffd3a1, 0, 7.5, 1.6); scene.add(cursorLight);
   const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
   manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
@@ -678,10 +678,25 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) { tilt.set(0, 0); mouse.present = false; } }
   function pointerBlur() { tilt.set(0, 0); mouse.present = false; }
-  // The light hangs above the point under the cursor, found on a plane about knee height to the
-  // machines so it sits near their tops when pointing at one. Returns whether the frame changed.
+  // The light floats over the point under the cursor, found on a plane about knee height to the
+  // machines. It keeps `clear` units from the walls, machines and glass tube, rising over them
+  // rather than brushing past, since a light that close makes the surface flare.
   const cursorRay = new THREE.Raycaster(); const cursorPlane = new THREE.Plane(v3(0, 1, 0), -(floorY + .45)); const cursorPoint = new THREE.Vector3(); const cursorNdc = new THREE.Vector2();
-  const cursorGlow = { level: 0, peak: 20, lift: 1.4 };
+  const cursorGlow = { level: 0, peak: 38, height: 3.3, clear: 1.3, x: Infinity, z: Infinity, y: 0 };
+  const cursorBall = new RAPIER.Ball(cursorGlow.clear); const cursorTop = 12; const tubeRadius = .45;
+  const fixedOnly = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
+  const tubeSamples = tubePoints.slice(1).flatMap((end, i) => {
+    const start = tubePoints[i]; const steps = Math.max(1, Math.ceil(start.distanceTo(end) / .15));
+    return Array.from({ length: steps }, (_, j) => start.clone().lerp(end, (j + 1) / steps));
+  });
+  function cursorHeight(x: number, z: number) {
+    // A ball dropped from above comes to rest `clear` above whatever is highest near this spot.
+    const hit = physics.castShape({ x, y: cursorTop, z }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: -1, z: 0 }, cursorBall, 0, cursorTop, true, fixedOnly);
+    let y = Math.max(floorY + cursorGlow.height, hit ? cursorTop - hit.time_of_impact : 0);
+    const reach = cursorGlow.clear + tubeRadius;
+    for (const point of tubeSamples) { const across = (point.x - x) ** 2 + (point.z - z) ** 2; if (across < reach * reach) y = Math.max(y, point.y + Math.sqrt(reach * reach - across)); }
+    return y;
+  }
   function updateCursorLight(dt: number) {
     let over = false;
     if (mouse.present && currentTheme === 'dark') {
@@ -690,7 +705,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       if (over) {
         cursorNdc.set((mouse.x - rect.left) / rect.width * 2 - 1, 1 - (mouse.y - rect.top) / rect.height * 2); cursorRay.setFromCamera(cursorNdc, camera);
         if (cursorRay.ray.intersectPlane(cursorPlane, cursorPoint)) {
-          cursorPoint.y += cursorGlow.lift;
+          if (Math.abs(cursorPoint.x - cursorGlow.x) + Math.abs(cursorPoint.z - cursorGlow.z) > 1e-4) { cursorGlow.x = cursorPoint.x; cursorGlow.z = cursorPoint.z; cursorGlow.y = cursorHeight(cursorPoint.x, cursorPoint.z); }
+          cursorPoint.y = cursorGlow.y;
           if (cursorGlow.level === 0) cursorLight.position.copy(cursorPoint); else cursorLight.position.lerp(cursorPoint, 1 - Math.exp(-dt * 16));
         }
       }

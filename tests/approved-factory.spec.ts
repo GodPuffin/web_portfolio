@@ -394,6 +394,10 @@ test('in dark mode a small light follows the mouse over the factory, and only th
   const first = (await light()).position;
   await page.mouse.move(stage.x + stage.width * .3, stage.y + stage.height * .62, { steps: 3 });
   await expect.poll(async () => Math.hypot(...(await light()).position.map((value, i) => value - first[i]))).toBeGreaterThan(2);
+  // It floats well above the floor, and rises over the back wall (top at 3.18) instead of brushing past it.
+  const heights: number[] = [];
+  for (let fy = .3; fy <= .56; fy += .02) { await page.mouse.move(stage.x + stage.width * .7, stage.y + stage.height * fy); await page.waitForTimeout(300); heights.push((await light()).position[1]); }
+  expect(Math.min(...heights)).toBeGreaterThan(3.4); expect(Math.max(...heights)).toBeGreaterThan(4.3);
   // Off the factory it fades out, and in light mode it stays dark.
   await page.mouse.move(stage.x - 200, stage.y + stage.height * .5);
   await expect.poll(async () => (await light()).intensity).toBe(0);
