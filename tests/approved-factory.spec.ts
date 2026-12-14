@@ -95,7 +95,7 @@ test('minimal portfolio has inline projects, work, education and the footer; mob
   const errors: string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await ready(page);
   for (const name of ['Projects','Experience','Education']) await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
-  await page.locator('summary').filter({hasText:'Txt2Cad'}).click();
+  await page.locator('summary').filter({hasText:'Txt2CAD'}).click();
   await expect(page.getByRole('link',{name:'Devpost',exact:true})).toHaveAttribute('href','https://devpost.com/software/txt2cad');
   const footer = page.locator('.site-footer');
   await expect(footer).toContainText('Made in Montreal.'); await expect(footer).toContainText(/Updated on \d{4}-\d{2}-\d{2}/);

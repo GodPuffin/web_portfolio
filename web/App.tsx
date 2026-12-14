@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Mail, MoonStar, Sun } from 'lucide-react';
 import { Github, Instagram, Linkedin } from './BrandIcons';
-import { projects, experience, techColor } from './data';
+import { education, experience, projects, techColor } from './data';
 import Factory from './Factory';
 import { ProjectRow } from './ProjectRow';
 
@@ -36,8 +36,8 @@ export default function App() {
       <section className="hero" aria-label="About Marcus and his factory">
         <div className="intro" id="intro">
           <h1>Hello, I’m Marcus <span className="wave-emoji" aria-label="waving hand">👋</span></h1>
-          <p>I’m a <span className="accent-grape">Computer Engineering</span> student at the <span className="accent-blue">University of British Columbia</span>, with a background in <span className="accent-green">Computer Science</span> and <span className="accent-orange">Math</span>.</p>
-          <p>I’m skilled at creating <span className="accent-indigo">innovative solutions</span> across <span className="accent-red">mechanical</span>, <span className="accent-violet">electrical</span>, and <span className="accent-cyan">software engineering</span>, with a recent focus on developing <span className="accent-pink">AI tools</span> for everyday use.</p>
+          <p>I’m a <span className="accent-grape">Computer Engineering</span> student at the <a className="accent-blue" href="https://www.ubc.ca/" target="_blank" rel="noreferrer">University of British Columbia</a>, with a background in <span className="accent-green">Computer Science</span> and <span className="accent-orange">Math</span>, heading to <a className="accent-red" href="https://www.epfl.ch/" target="_blank" rel="noreferrer">EPFL</a> on exchange in Spring 2027.</p>
+          <p>I build across <span className="accent-indigo">mechanical</span>, <span className="accent-violet">electrical</span>, and <span className="accent-cyan">software</span> systems, and lately I’ve been focused on <span className="accent-pink">robot learning</span>.</p>
           <p>When I’m not coding, you can find me <span className="accent-teal">skiing</span>, <span className="accent-indigo">sailing</span>, or <span className="accent-brown">rock climbing</span>.</p>
         </div>
         <div className="factory-stage">
@@ -61,11 +61,10 @@ export default function App() {
               </div>)}
             </article>)}</div>
           </section>
-          <section aria-labelledby="education-title"><h2 id="education-title"><span aria-hidden="true">🎓</span> Education</h2><div className="education-list">
-            <article><div className="row-heading"><h3>University of British Columbia</h3><span>2024–2028</span></div><p>BASc, Computer Engineering</p></article>
-            <article><div className="row-heading"><h3>Vanier College</h3><span>2022–2024</span></div><p>DEC, Computer Science & Mathematics</p></article>
-            <article><div className="row-heading"><h3>Loyola High School</h3><span>2017–2022</span></div><p>High School Diploma</p></article>
-          </div></section>
+          <section aria-labelledby="education-title"><h2 id="education-title"><span aria-hidden="true">🎓</span> Education</h2><div className="education-list">{education.map(school => <article key={school.school}>
+            <div className="row-heading"><h3>{school.school}</h3><span>{school.date}</span></div><p>{school.degree}</p>
+            {school.highlights.length > 0 && <div className="technologies education-tags">{school.highlights.map(highlight => <span className="tech-tag accent-grape" key={highlight}>{highlight}</span>)}</div>}
+          </article>)}</div></section>
         </div>
       </div>
     </main>
