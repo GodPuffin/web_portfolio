@@ -97,6 +97,13 @@ test('minimal portfolio has inline projects, work, education and the footer; mob
   for (const name of ['Projects','Experience','Education']) await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
   await page.locator('summary').filter({hasText:'Txt2CAD'}).click();
   await expect(page.getByRole('link',{name:'Devpost',exact:true})).toHaveAttribute('href','https://devpost.com/software/txt2cad');
+  // Experience rows show the company, title and dates, and open like the projects.
+  const job = page.locator('.experience-row').filter({hasText:'Fundica'});
+  await expect(job.locator('summary')).toContainText('AI/Software Engineer'); await expect(job.locator('summary')).toContainText('June 2024 – August 2026');
+  await expect(job.getByText(/Led development of an AI-agent system/)).toBeHidden();
+  await job.locator('summary').click();
+  await expect(job).toHaveAttribute('data-expanded','true');
+  await expect(job.getByText(/Led development of an AI-agent system/)).toBeVisible(); await expect(job.getByText('Web Scraping')).toBeVisible();
   const footer = page.locator('.site-footer');
   await expect(footer).toContainText('Made in Montreal.'); await expect(footer).toContainText(/Updated on \d{4}-\d{2}-\d{2}/);
   await expect(footer.getByRole('link')).toHaveCount(0); await expect(page.getByText('Layout editor')).toHaveCount(0);

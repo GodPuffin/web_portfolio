@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Download, Mail, MoonStar, Sun } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { Download, Mail, MoonStar, Plus, Sun } from 'lucide-react';
 import { Github, Instagram, Linkedin } from './BrandIcons';
 import { education, experience, projects, techColor } from './data';
+import { ExpandableRow } from './ExpandableRow';
 import Factory from './Factory';
 import { ProjectRow } from './ProjectRow';
 
@@ -52,14 +53,15 @@ export default function App() {
         <div className="background-sections">
           <section aria-labelledby="experience-title">
             <h2 id="experience-title"><span aria-hidden="true">📝</span> Experience</h2>
-            <div className="experience-list">{experience.map(job => <article key={job.company}>
-              <h3>{job.company}</h3>
+            <div className="experience-list">{experience.map(job => <ExpandableRow className="experience-row" key={job.company} summary={<>
+              <h3>{job.company}</h3><Plus size={15} aria-hidden="true" />
+              {job.positions.map(position => <Fragment key={`${position.title}-${position.date}`}><span className="job-title">{position.title}</span><span className="row-date">{position.date}</span></Fragment>)}
+            </>}>
               {job.positions.map(position => <div className="job-position" key={`${position.title}-${position.date}`}>
-                <div className="row-heading"><p className="job-title">{position.title}</p><span>{position.date}</span></div>
                 {position.description.map(paragraph => <p className="row-description" key={paragraph}>{paragraph}</p>)}
                 <div className="technologies experience-tags">{position.skills.map(skill => <span className={`tech-tag accent-${techColor(skill)}`} key={skill}>{skill}</span>)}</div>
               </div>)}
-            </article>)}</div>
+            </ExpandableRow>)}</div>
           </section>
           <section aria-labelledby="education-title"><h2 id="education-title"><span aria-hidden="true">🎓</span> Education</h2><div className="education-list">{education.map(school => <article key={school.school}>
             <div className="row-heading"><h3>{school.school}</h3><span>{school.date}</span></div><p>{school.degree}</p>

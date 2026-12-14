@@ -58,19 +58,24 @@ svg { flex-shrink: 0; }
 h2 { font-size: 24px; line-height: 1.4; font-weight: 700; letter-spacing: -.5px; margin: 0 0 15px; }
 h2>span { font-size: 19px; margin-right: 8px; }
 h3 { font-size: 18px; font-weight: 500; letter-spacing: -.1px; margin: 0; }
-.project-row { border-top: 1px solid var(--line); }
-.project-row:last-child { border-bottom: 1px solid var(--line); }
-.project-row summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 15px 0; cursor: pointer; line-height: 1.45; }
-.project-row summary::-webkit-details-marker { display: none; }
+.expandable-row { border-top: 1px solid var(--line); }
+.expandable-row:last-child { border-bottom: 1px solid var(--line); }
+.expandable-row summary { list-style: none; cursor: pointer; line-height: 1.45; }
+.expandable-row summary::-webkit-details-marker { display: none; }
+.expandable-row[data-animating] { overflow: hidden; }
+.expandable-row summary svg { color: var(--muted); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), color .18s; }
+.expandable-row[data-expanded] summary svg { transform: rotate(135deg); color: var(--grape); }
+.project-title, .experience-row h3 { transition: color .18s; }
+.project-row summary:hover .project-title, .project-row[data-expanded] .project-title, .experience-row summary:hover h3, .experience-row[data-expanded] h3 { color: var(--grape); }
+.project-row summary { display: flex; align-items: center; gap: 12px; padding: 15px 0; }
 .project-title { font-size: 19px; }
 .project-type { font-size: 14px; color: var(--muted); flex: 1; }
-.project-row[data-animating] { overflow: hidden; }
-.project-row summary svg { color: var(--muted); transition: transform .45s cubic-bezier(.34, 1.56, .64, 1), color .18s; }
-.project-row[data-expanded] summary svg { transform: rotate(135deg); color: var(--grape); }
-.project-title { transition: color .18s; }
-.project-row summary:hover .project-title, .project-row[data-expanded] .project-title { color: var(--grape); }
-.project-details { padding: 0 24px 21px 0; max-width: 510px; color: var(--body-text); font-size: 16px; line-height: 1.6; }
-.project-details p { margin: 0 0 14px; }
+.project-row .row-details { padding: 0 24px 21px 0; max-width: 510px; color: var(--body-text); font-size: 16px; line-height: 1.6; }
+.project-row .row-details p { margin: 0 0 14px; }
+/* Company and toggle, then each position's title and dates. */
+.experience-row summary { display: grid; grid-template-columns: 1fr auto; gap: 8px 15px; align-items: baseline; padding: 16px 0; }
+.experience-row summary svg { align-self: center; justify-self: end; }
+.experience-row .row-details { padding-bottom: 16px; }
 .technologies { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 17px; }
 .tech-tag { color: color-mix(in srgb, var(--accent) 85%, #000); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 20px; padding: 3px 9px; font-size: 10px; line-height: 1.4; text-transform: uppercase; letter-spacing: .25px; }
 :root[data-scheme=dark] .tech-tag { color: var(--accent); }
@@ -78,11 +83,12 @@ h3 { font-size: 18px; font-weight: 500; letter-spacing: -.1px; margin: 0; }
 .project-links a { display: flex; align-items: center; gap: 3px; color: var(--blue); font-size: 14px; }
 .project-links a:hover { text-decoration: underline; }
 .background-sections { display: flex; flex-direction: column; gap: 38px; }
-.experience-list article, .education-list article { border-top: 1px solid var(--line); padding: 16px 0; }
-.experience-list article:last-child, .education-list article:last-child { border-bottom: 1px solid var(--line); }
+.education-list article { border-top: 1px solid var(--line); padding: 16px 0; }
+.education-list article:last-child { border-bottom: 1px solid var(--line); }
 .row-heading { display: flex; justify-content: space-between; gap: 15px; line-height: 1.45; align-items: baseline; }
-.row-heading>span { font-size: 12px; color: var(--muted); flex-shrink: 0; }
-.job-position { margin-top: 8px; }
+.row-heading>span, .row-date { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+.row-date { justify-self: end; }
+.experience-row .row-description:first-child { margin-top: 0; }
 .job-position+.job-position { margin-top: 19px; }
 .job-title { margin: 0; font-size: 15px; color: var(--body-text); line-height: 1.5; }
 .education-list p { margin: 4px 0 0; font-size: 15px; color: var(--muted); line-height: 1.5; }
@@ -94,5 +100,5 @@ h3 { font-size: 18px; font-weight: 500; letter-spacing: -.1px; margin: 0; }
 @media(min-width:1800px) { .hero { min-height: 780px; }.factory-stage { height: 780px; } }
 @media(max-width:1100px) { .portfolio { width: calc(100% - 80px); }.hero { grid-template-columns: 41% 59%; min-height: 570px; margin-bottom: 45px; }.factory-stage { height: 570px; }.intro { padding-right: 12px; }.intro h1 { font-size: 34px; }.intro p { font-size: 18px; }.portfolio-sections { gap: 35px; }.project-title { font-size: 17px; }.project-type { font-size: 13px; }.row-heading { flex-wrap: wrap; gap: 3px 15px; } }
 @media(max-width:740px) { .portfolio { width: calc(100% - 44px); }.site-header { min-height: 94px; gap: 12px; }.wordmark { font-size: 18px; }.site-header nav { gap: 5px; }.social-icon { width: 33px; height: 33px; border-radius: 10px; }.social-icon svg { width: 18px; height: 18px; }.theme-toggle { margin-left: 2px; }.hero { display: flex; flex-direction: column; align-items: stretch; min-height: 0; margin-bottom: 32px; }.intro { padding: 30px 0 0; }.intro h1 { font-size: 36px; letter-spacing: -.9px; margin-bottom: 24px; }.intro p { font-size: 19px; line-height: 1.55; max-width: 540px; margin-bottom: 17px; }.factory-stage { height: auto; aspect-ratio: 10 / 7; margin: 10px -15px 0; }.portfolio-sections { grid-template-columns: 1fr; gap: 38px; padding-top: 25px; }.project-row summary { gap: 10px; }.project-title { font-size: 18px; }.background-sections { gap: 30px; }.site-footer { margin-top: 40px; padding: 20px 0 30px; flex-wrap: wrap; gap: 6px 20px; } }
-@media(max-width:370px) { .site-header { flex-wrap: wrap; padding: 24px 0 0; gap: 15px; }.site-header nav { width: 100%; justify-content: space-between; }.intro h1 { font-size: 32px; }.intro p { font-size: 18px; }.row-heading>span { font-size: 11px; } }
+@media(max-width:370px) { .site-header { flex-wrap: wrap; padding: 24px 0 0; gap: 15px; }.site-header nav { width: 100%; justify-content: space-between; }.intro h1 { font-size: 32px; }.intro p { font-size: 18px; }.row-heading>span, .row-date { font-size: 11px; } }
 @media(prefers-reduced-motion:reduce) { *, *:before, *:after { animation: none!important; transition: none!important; scroll-behavior: auto!important; } }
