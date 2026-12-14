@@ -679,10 +679,10 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) { tilt.set(0, 0); mouse.present = false; } }
   function pointerBlur() { tilt.set(0, 0); mouse.present = false; }
   // The light floats over the point under the cursor, found on a plane about knee height to the
-  // machines. It keeps `clear` units from the walls, machines and glass tube, rising over them
-  // rather than brushing past, since a light that close makes the surface flare.
+  // machines. It keeps `clear` units from the walls, machines, glass tube and crane, rising over
+  // them rather than brushing past, since a light that close makes the surface flare.
   const cursorRay = new THREE.Raycaster(); const cursorPlane = new THREE.Plane(v3(0, 1, 0), -(floorY + .45)); const cursorPoint = new THREE.Vector3(); const cursorNdc = new THREE.Vector2();
-  const cursorGlow = { level: 0, peak: 38, height: 3.3, clear: 1.3, x: Infinity, z: Infinity, y: 0 };
+  const cursorGlow = { level: 0, peak: 44, height: 3.6, clear: 1.45, x: Infinity, z: Infinity, y: 0 };
   const cursorBall = new RAPIER.Ball(cursorGlow.clear); const cursorTop = 12; const tubeRadius = .45;
   const fixedOnly = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS;
   const tubeSamples = tubePoints.slice(1).flatMap((end, i) => {
@@ -697,6 +697,21 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     for (const point of tubeSamples) { const across = (point.x - x) ** 2 + (point.z - z) ** 2; if (across < reach * reach) y = Math.max(y, point.y + Math.sqrt(reach * reach - across)); }
     return y;
   }
+  // The crane has no collider to find, and its arm and lift swing, so the light clears each of
+  // their boxes where it stands this frame. The cable and magnet hang below the arm.
+  const cranePieces: { mesh: THREE.Mesh; box: THREE.Box3 }[] = [];
+  for (const root of [crane, lift]) root.traverse(o => { if (o instanceof THREE.Mesh && o !== chain && o !== magnet) { o.geometry.computeBoundingBox(); cranePieces.push({ mesh: o, box: o.geometry.boundingBox! }); } });
+  const craneNear = new THREE.Vector3();
+  function craneHeight(x: number, z: number) {
+    let y = 0; const reach = cursorGlow.clear;
+    for (const { mesh, box } of cranePieces) {
+      mesh.worldToLocal(craneNear.set(x, 0, z));
+      mesh.localToWorld(craneNear.set(THREE.MathUtils.clamp(craneNear.x, box.min.x, box.max.x), box.max.y, THREE.MathUtils.clamp(craneNear.z, box.min.z, box.max.z)));
+      const across = (craneNear.x - x) ** 2 + (craneNear.z - z) ** 2;
+      if (across < reach * reach) y = Math.max(y, craneNear.y + Math.sqrt(reach * reach - across));
+    }
+    return y;
+  }
   function updateCursorLight(dt: number) {
     let over = false;
     if (mouse.present && currentTheme === 'dark') {
@@ -706,7 +721,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         cursorNdc.set((mouse.x - rect.left) / rect.width * 2 - 1, 1 - (mouse.y - rect.top) / rect.height * 2); cursorRay.setFromCamera(cursorNdc, camera);
         if (cursorRay.ray.intersectPlane(cursorPlane, cursorPoint)) {
           if (Math.abs(cursorPoint.x - cursorGlow.x) + Math.abs(cursorPoint.z - cursorGlow.z) > 1e-4) { cursorGlow.x = cursorPoint.x; cursorGlow.z = cursorPoint.z; cursorGlow.y = cursorHeight(cursorPoint.x, cursorPoint.z); }
-          cursorPoint.y = cursorGlow.y;
+          cursorPoint.y = Math.max(cursorGlow.y, craneHeight(cursorPoint.x, cursorPoint.z));
           if (cursorGlow.level === 0) cursorLight.position.copy(cursorPoint); else cursorLight.position.lerp(cursorPoint, 1 - Math.exp(-dt * 16));
         }
       }
