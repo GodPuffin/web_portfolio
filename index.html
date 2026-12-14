@@ -31,6 +31,10 @@
     <meta name="twitter:description" content="Marcus Lee is a Computer Engineering student at UBC building mechanical, electrical and software systems, with a focus on robot learning." />
     <meta name="twitter:image" content="https://www.marcus-lee.net/og-card.jpg" />
     <meta name="twitter:image:alt" content="Marcus Lee: Computer Engineering at UBC, heading to EPFL in 2027, beside an isometric factory" />
+    <script>
+      // On a Vercel preview, point the image tags at the address in use, so Vercel's toolbar can show the card.
+      if (location.hostname.endsWith('.vercel.app')) for (const tag of document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]')) tag.content = location.origin + new URL(tag.content).pathname;
+    </script>
 
     <!-- Robots -->
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
