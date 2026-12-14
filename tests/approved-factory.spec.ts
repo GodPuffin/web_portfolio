@@ -333,3 +333,20 @@ test('project rows ease open and closed, and toggle instantly with reduced motio
   await expect(row).toHaveAttribute('data-expanded', 'true');
   expect((await row.boundingBox())!.height).toBeGreaterThan(closed + 60);
 });
+
+test('quality tiers add occlusion, tilt-shift and dark-only bloom without errors', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  // Software renderers pick the low tier on their own.
+  await page.emulateMedia({ colorScheme: 'light' }); await ready(page);
+  expect(await page.evaluate(() => (window as any).__factory.appearance().post)).toEqual({ quality: 'low', occlusion: false, bloom: false, tiltShift: false });
+  await page.goto('/?quality=high');
+  await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
+  await page.evaluate(() => { const f = (window as any).__factory; f.pause(); f.advance(1); });
+  expect(await page.evaluate(() => (window as any).__factory.appearance().post)).toEqual({ quality: 'high', occlusion: true, bloom: false, tiltShift: true });
+  await page.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__factory.appearance().post.bloom)).toBe(true);
+  await page.goto('/?quality=medium');
+  await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
+  expect(await page.evaluate(() => (window as any).__factory.appearance().post)).toEqual({ quality: 'medium', occlusion: true, bloom: true, tiltShift: false });
+  expect(errors).toEqual([]);
+});

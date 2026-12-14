@@ -7,6 +7,7 @@ import approved from './approved-layout.json';
 import { parseLayout } from './layout';
 import { CraneRope } from './crane-rope';
 import { FactoryLights } from './factory-lights';
+import { FactoryPost, contactShadow, floorTexture, glassMaterial, qualities, tileSlabSides, type Quality } from './factory-look';
 
 export interface FactoryOptions { paused: boolean; speed: number; theme: 'light' | 'dark' }
 export interface FactoryAPI {
@@ -39,22 +40,29 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   const gl = renderer.getContext(); const info = gl.getExtension('WEBGL_debug_renderer_info');
   const software = info ? /SwiftShader|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : false;
-  renderer.setPixelRatio(software ? 1 : Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
+  // ?quality=low|medium|high overrides the automatic choice, for comparison on any device.
+  const requested = new URLSearchParams(location.search).get('quality') as Quality | null;
+  const forced = requested !== null && qualities.includes(requested);
+  let quality: Quality = forced ? requested : software ? 'low' : matchMedia('(pointer: coarse)').matches ? 'medium' : 'high';
+  const constrained = software && !forced;
+  renderer.setPixelRatio(constrained ? 1 : Math.min(devicePixelRatio, 2));
+  // PCF shadows soften with the light's radius. Neutral tone mapping keeps the
+  // model colors close to their authored values instead of shifting hues.
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
   const canvas = renderer.domElement; canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Animated factory: aliens are boxed, sorted, and carried through two production lines.'); host.prepend(canvas);
   const scene = new THREE.Scene(); const objects = new THREE.Group(); const moving = new THREE.Group(); const rigs = new THREE.Group(); scene.add(objects, moving, rigs);
   const camera = new THREE.OrthographicCamera(-14, 14, 11, -11, .1, 200);
   const target = v3(-.8, .8, -.2); const cameraBase = v3(20, 21, 29); camera.position.copy(cameraBase); camera.lookAt(target);
   const hemisphere = new THREE.HemisphereLight(0xffffff, 0xc3b1d9, 1.8); scene.add(hemisphere);
-  const sun = new THREE.DirectionalLight(0xfff5ea, 3); sun.position.set(-8, 20, 12); sun.castShadow = true;
-  sun.shadow.mapSize.set(software ? 1024 : 2048, software ? 1024 : 2048); sun.shadow.camera.left = -18; sun.shadow.camera.right = 18; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; scene.add(sun);
+  const sun = new THREE.DirectionalLight(0xfff5ea, 3); sun.position.set(-8, 20, 12); sun.castShadow = true; sun.shadow.radius = 3;
+  sun.shadow.mapSize.set(constrained ? 1024 : 2048, constrained ? 1024 : 2048); sun.shadow.camera.left = -18; sun.shadow.camera.right = 18; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; scene.add(sun);
   const rim = new THREE.DirectionalLight(0xd8ecff, 1.4); rim.position.set(8, 9, -12); scene.add(rim);
   const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
   manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
-  const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World;
+  const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World; let glass: ReturnType<typeof glassMaterial> | undefined;
   try {
     await Promise.all([RAPIER.init(), ...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi'])].map(async asset => {
       const model = (await loader.loadAsync(`/models/${asset}.glb`)).scene;
@@ -62,7 +70,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         const materials = Array.isArray(o.material) ? o.material : [o.material];
         for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) {
           material.roughness = material.transparent ? .12 : .65;
-          if (material.transparent) { material.opacity = .16; material.depthWrite = false; o.castShadow = false; }
+          if (material.transparent) { glass ??= glassMaterial(material); o.material = glass.material; o.castShadow = false; }
           else if (material.name === 'colormap') { palette ??= material; o.material = palette; }
         }
       }}); models.set(asset, model);
@@ -72,11 +80,16 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   } catch (error) { renderer.dispose(); canvas.remove(); environment.dispose(); throw error; }
   // The stock floor tiles and the wall modules' base slabs share this atlas color.
   const wallFloorColor = new THREE.Color(0x61618a);
-  const floorMaterial = new THREE.MeshStandardMaterial({ color: wallFloorColor, roughness: .65 });
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(layout.floor.width, .35, layout.floor.depth), floorMaterial); floor.position.y = floorY - .175; floor.receiveShadow = true; objects.add(floor);
+  const floorTiles = floorTexture(renderer, layout.floor.width);
+  const floorMaterial = new THREE.MeshStandardMaterial({ color: wallFloorColor, roughness: .65, map: floorTiles });
+  const floorGeometry = new THREE.BoxGeometry(layout.floor.width, .35, layout.floor.depth); tileSlabSides(floorGeometry, layout.floor.width);
+  const floor = new THREE.Mesh(floorGeometry, floorMaterial); floor.position.y = floorY - .175; floor.receiveShadow = true; objects.add(floor);
+  const seat = contactShadow(layout.floor.width, layout.floor.depth); seat.mesh.position.set(.35, -.215, -.25); scene.add(seat.mesh);
   const ground = physics.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, floorY - .175, 0));
   physics.createCollider(RAPIER.ColliderDesc.cuboid(layout.floor.width / 2, .175, layout.floor.depth / 2).setFriction(.7).setRestitution(.12), ground);
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(45, 45), new THREE.ShadowMaterial({ color: 0x5f4c79, opacity: .10 })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.205; shadow.receiveShadow = true; scene.add(shadow);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(45, 45), new THREE.ShadowMaterial({ color: 0x5f4c79, opacity: .10, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.205; shadow.receiveShadow = true; shadow.renderOrder = -1; scene.add(shadow);
+  const post = new FactoryPost(renderer, scene, camera, quality);
+  function draw() { post.render(); }
   const fixed = physics.createRigidBody(RAPIER.RigidBodyDesc.fixed()); const colliderOwners = new Map<number, string>();
   const placed = new Map<string, THREE.Object3D>(); const cargo: Cargo[] = [];
   let serial = 0; let simTime = 0; let shipped = 0; let boxed = 0; let craneTransfers = 0; let robotTransfers = 0; let sorted = 0; let left = 0; let right = 0; let hopperCaught = 0; let drops = 0; let exited = 0;
@@ -603,6 +616,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     if (!intro) return;
     const rise = easeOutCubic(THREE.MathUtils.clamp(time / .65, 0, 1));
     floor.scale.set(.86 + .14 * rise, 1, .86 + .14 * rise); floor.position.y = intro.floorY - .8 * (1 - rise);
+    const seatMaterial = seat.mesh.material as THREE.MeshBasicMaterial; seat.mesh.scale.set(.86 + .14 * rise, .86 + .14 * rise, 1); seatMaterial.opacity = seatMaterial.userData.opacity * rise;
     for (const piece of intro.pieces) {
       const progress = THREE.MathUtils.clamp((time - piece.delay) / piece.duration, 0, 1);
       piece.object.visible = piece.visible && progress > 0; if (!progress) continue;
@@ -619,6 +633,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     if (!intro) return;
     for (const piece of intro.pieces) { piece.object.position.copy(piece.position); piece.object.scale.copy(piece.scale); piece.object.visible = piece.visible; }
     floor.scale.set(1, 1, 1); floor.position.y = intro.floorY; intro = null;
+    const seatMaterial = seat.mesh.material as THREE.MeshBasicMaterial; seat.mesh.scale.set(1, 1, 1); seatMaterial.opacity = seatMaterial.userData.opacity;
     cameraIntro.theta = cameraIntro.phi = 0; cameraIntro.zoom = 1; camera.zoom = 1; camera.updateProjectionMatrix();
     if (snapCamera) { camera.position.copy(cameraIdeal()); camera.lookAt(target); }
     batchOnce(); accumulator = 0; dirty = true;
@@ -635,7 +650,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   function pointerBlur() { tilt.set(0, 0); }
   function motionChanged() { reduced = motionQuery.matches; if (reduced) { completeIntro(true); tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
   function resize() {
-    const width = host.clientWidth; const height = host.clientHeight; if (!width || !height) return; renderer.setSize(width, height, false);
+    const width = host.clientWidth; const height = host.clientHeight; if (!width || !height) return; renderer.setSize(width, height, false); post.setSize(width, height);
     const aspect = width / height; const vertical = Math.max(23, 29 / aspect);
     camera.left = -vertical * aspect / 2; camera.right = vertical * aspect / 2; camera.top = vertical / 2; camera.bottom = -vertical / 2; camera.updateProjectionMatrix(); dirty = true;
   }
@@ -648,10 +663,12 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     palette?.color.set(dark ? 0xb4b4bd : 0xffffff);
     factoryLights.setTheme(dark, palette!.color);
     floorMaterial.color.copy(wallFloorColor).multiply(palette?.color ?? new THREE.Color(0xffffff));
-    hemisphere.color.set(dark ? 0xd8d6eb : 0xffffff); hemisphere.groundColor.set(dark ? 0x262038 : 0xc3b1d9); hemisphere.intensity = dark ? 1.1 : 1.8;
-    sun.color.set(dark ? 0xf1e3d5 : 0xfff5ea); sun.intensity = dark ? 2 : 3;
-    rim.color.set(dark ? 0xa6b5f5 : 0xd8ecff); rim.intensity = dark ? 1.15 : 1.4;
-    scene.environmentIntensity = dark ? .28 : .4; renderer.toneMappingExposure = dark ? .95 : 1;
+    // Less sky fill and a stronger sun give the machines form and clearer shadows.
+    hemisphere.color.set(dark ? 0xd8d6eb : 0xffffff); hemisphere.groundColor.set(dark ? 0x262038 : 0xc3b1d9); hemisphere.intensity = dark ? .8 : 1.25;
+    sun.color.set(dark ? 0xf1e3d5 : 0xfff5ea); sun.intensity = dark ? 2.4 : 3.6;
+    rim.color.set(dark ? 0xa6b5f5 : 0xd8ecff); rim.intensity = dark ? 1 : 1.1;
+    scene.environmentIntensity = dark ? .25 : .35; renderer.toneMappingExposure = dark ? 1.1 : 1.45;
+    post.setDark(dark); glass?.setDark(dark); seat.setDark(dark);
     (shadow.material as THREE.ShadowMaterial).color.set(dark ? 0x090b13 : 0x5f4c79); (shadow.material as THREE.ShadowMaterial).opacity = dark ? .25 : .10;
     dirty = true;
   }
@@ -661,6 +678,17 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   function contextLost(event: Event) { event.preventDefault(); lost = true; }
   function contextRestored() { lost = false; last = performance.now(); dirty = true; }
   document.addEventListener('visibilitychange', visibility); canvas.addEventListener('webglcontextlost', contextLost); canvas.addEventListener('webglcontextrestored', contextRestored);
+  // Steps the effects down a tier when the page cannot hold about 40 fps, and
+  // never back up, so quality does not oscillate. A forced tier is left alone.
+  let slowFrames = 0; let settledFrames = 0;
+  function governQuality(dt: number) {
+    if (forced || quality === 'low' || ++settledFrames < 60) return;
+    slowFrames = dt > 1 / 40 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+    if (slowFrames < 90) return;
+    quality = quality === 'high' ? 'medium' : 'low'; slowFrames = 0; settledFrames = 0;
+    if (quality === 'low') renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    post.setQuality(quality); resize();
+  }
   function animate(now: number) {
     if (disposed) return; animation = requestAnimationFrame(animate); const dt = Math.min((now - last) / 1000, .25); last = now;
     const state = options(); applyTheme(state.theme); if (!visible || !inView || lost) return;
@@ -677,7 +705,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       const ideal = cameraIdeal();
       cameraChanged = camera.position.distanceTo(ideal) > .003; camera.position.lerp(ideal, 1 - Math.exp(-dt * 4.5)); camera.lookAt(target);
     }
-    if (running || assembling || cameraChanged || dirty) { renderer.render(scene, camera); dirty = false; }
+    if (running || assembling || cameraChanged || dirty) { draw(); dirty = false; }
+    if (running) governQuality(dt);
   }
   const getState: FactoryState = () => ({
     boxes: cargo.filter(c => !c.authored).map(c => { const p = c.body.translation(); return { id: c.id, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic(), stage: c.stage }; }),
@@ -699,7 +728,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       document.removeEventListener('visibilitychange', visibility); canvas.removeEventListener('webglcontextlost', contextLost); canvas.removeEventListener('webglcontextrestored', contextRestored);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>(); const textures = new Set<THREE.Texture>();
       [scene, ...models.values()].forEach(root => root.traverse(o => { if (o instanceof THREE.Mesh) { geometries.add(o.geometry); for (const material of Array.isArray(o.material) ? o.material : [o.material]) { materials.add(material); if (material instanceof THREE.MeshStandardMaterial && material.map) textures.add(material.map); } } }));
-      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); environment.dispose(); physics.free(); renderer.dispose(); canvas.remove();
+      geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); environment.dispose(); physics.free(); post.dispose(); seat.mesh.geometry.dispose(); (seat.mesh.material as THREE.MeshBasicMaterial).map?.dispose(); renderer.dispose(); canvas.remove();
       if (import.meta.env.DEV) delete (window as unknown as { __factory?: unknown }).__factory;
     },
   };
@@ -716,21 +745,20 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // Compile shaders off the main thread where supported, then draw once with
   // every piece in place so shadow programs are ready before the reveal.
   try { await renderer.compileAsync(scene, camera); } catch { /* The first render compiles them instead. */ }
-  renderer.render(scene, camera);
-  if (reduced) batchOnce(); else { prepareIntro(); renderer.render(scene, camera); }
+  draw();
+  if (reduced) batchOnce(); else { prepareIntro(); draw(); }
   report(1);
   last = performance.now(); animation = requestAnimationFrame(animate);
   if (import.meta.env.DEV) {
     const cargoContacts = (item: Cargo) => { let count = 0; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { count += manifold.numContacts(); })); return count; };
     (window as unknown as { __factory: unknown }).__factory = {
-    state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, camera: camera.position.toArray(), reduced }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); renderer.render(scene, camera); dirty = true; },
+    state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, camera: camera.position.toArray(), reduced, post: post.inspect() }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); draw(); dirty = true; },
     project(x: number, y: number, z: number) { const p = v3(x, y, z).project(camera); const rect = canvas.getBoundingClientRect(); return { x: rect.left + (p.x + 1) * rect.width / 2, y: rect.top + (1 - p.y) * rect.height / 2 }; },
     rig: () => ({ tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), crane: lift.position.toArray(), paths, tubePoints: tubePoints.map(p => p.toArray()), aliens: aliens.map(a => ({ phase: a.phase, position: a.body.translation() })) }),
-    lighting: () => factoryLights.inspect(),
-    introFrame(time: number) { if (!intro) return null; intro.playing = false; poseIntro(time); camera.position.copy(cameraIdeal()); camera.lookAt(target); renderer.render(scene, camera); return { end: intro.end, pieces: intro.pieces.length, shown: intro.pieces.filter(piece => piece.object.visible).length, floor: floor.scale.x }; },
+    introFrame(time: number) { if (!intro) return null; intro.playing = false; poseIntro(time); camera.position.copy(cameraIdeal()); camera.lookAt(target); draw(); return { end: intro.end, pieces: intro.pieces.length, shown: intro.pieces.filter(piece => piece.object.visible).length, floor: floor.scale.x }; },
     motion: () => ({ crane: { phase: craneState.state, goal: craneState.goal.toArray(), magnet: magnet.localToWorld(v3(0, -.9, 0)).toArray(), rope: { points: rope.points.map(p => p.toArray()), length: rope.length, attachment: magnet.getWorldPosition(new THREE.Vector3()).toArray(), velocity: magnetVelocity.toArray() }, item: craneState.carried?.id }, arm: { phase: armState.state, goal: armState.goal.toArray(), tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), angles: [joints[0].rotation.y, joints[1].rotation.z, joints[2].rotation.z], opening: armState.opening, fingers: fingers.map(({ pivot }) => ({ rotation: pivot.quaternion.toArray(), tip: pivot.localToWorld(v3(0, .3, 0)).toArray() })), item: armState.carried?.id }, boxes: cargo.filter(c => !c.authored).map(c => ({ id: c.id, stage: c.stage, held: c.held, position: Object.values(c.body.translation()), velocity: Object.values(c.body.linvel()), rotation: Object.values(c.body.rotation()), angularVelocity: Object.values(c.body.angvel()), contacts: cargoContacts(c), bottom: new THREE.Box3().setFromObject(c.mesh).min.y, beltContact: c.beltContact, beltImpulse: c.beltImpulse.toArray(), visible: c.mesh.visible, dynamic: c.body.isDynamic() })) }),
     probeCargo(position: [number, number, number], velocity: [number, number, number], rotation: [number, number, number, number], stage: Stage = 'outlet') { completeIntro(true); const item = createBox(v3(...position), stage); if (!item) throw Error('Cargo limit reached'); item.body.setLinvel(v3(...velocity), true); item.body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true); item.mesh.quaternion.copy(item.body.rotation()); return item.id; },
-    trace(seconds: number) { completeIntro(true); const frames = []; for (let i = 0; i < Math.round(seconds * 60); i++) { step(1 / 60); frames.push((window as unknown as { __factory: { motion(): unknown } }).__factory.motion()); } renderer.render(scene, camera); return frames; },
+    trace(seconds: number) { completeIntro(true); const frames = []; for (let i = 0; i < Math.round(seconds * 60); i++) { step(1 / 60); frames.push((window as unknown as { __factory: { motion(): unknown } }).__factory.motion()); } draw(); return frames; },
     contacts(id: string) { const item = cargo.find(c => c.id === id); if (!item) return []; const contacts: unknown[] = []; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { if(manifold.numContacts()) contacts.push({owner: colliderOwners.get(collider.handle), normal: manifold.normal(), count: manifold.numContacts()}); })); return contacts; },
     propPose(id: string) { const item = cargo.find(c => c.authored && c.id === id); if (!item) return null; const bounds = new THREE.Box3().setFromObject(item.mesh); return { position: Object.values(item.body.translation()), rotation: Object.values(item.body.rotation()), velocity: Object.values(item.body.linvel()), bottom: bounds.min.y, bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() }, dynamic: item.body.isDynamic() }; },
   };

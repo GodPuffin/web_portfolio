@@ -28,6 +28,14 @@ Conveyor traction acts only while cargo touches a belt. Gravity and collisions d
 
 The factory starts with its actual simulation already populated. While it loads, a small conveyor shows real progress; the physics warm-up runs in short chunks so the page stays responsive. Once ready, the factory assembles itself: the floor rises, then walls, machines, fixtures and cargo drop in from the back of the room toward the viewer while the camera settles, and production resumes when everything has landed. Wall lamps, traffic indicators, scanner spill and six distinct screens respond to the production state. Page-wide mouse movement gently changes the viewing angle. The factory has no grabbing or scene controls; reduced motion displays its populated state without animation. Project rows ease open and closed with a short staggered reveal, and toggle instantly with reduced motion. Dark mode persists across visits.
 
+Rendering uses soft PCF shadows, neutral tone mapping, a tiled floor, a contact shadow under the slab, and clear physical glass with a lit rim. `web/factory-look.ts` adds post-processing in three quality tiers:
+
+- **high:** ambient occlusion, a gentle tilt-shift at the top and bottom edges, and bloom on lamps and screens in dark mode, all over multisampled antialiasing.
+- **medium:** occlusion and dark-mode bloom.
+- **low:** draws directly without post-processing.
+
+Desktop browsers start on high, touch devices on medium, and software renderers on low. If frames stay slow, the factory steps down a tier. Add `?quality=low`, `?quality=medium` or `?quality=high` to the URL to force a tier.
+
 ## Layout editor
 
 Browse all supplied assets, place and rotate props, use optional snapping, and select multiple scene-picker entries to move them together. Locked elements, undo, and JSON import/export are supported. Development builds can save layouts to `layouts/factory-layout.json`; a static deployment uses local storage and JSON import/export.
@@ -39,7 +47,7 @@ npx playwright install --with-deps chromium
 npm run test:e2e
 ```
 
-The suite checks both production routes, startup cargo, the assembly intro, project row animations, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and editor multiselection. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
+The suite checks both production routes, startup cargo, the assembly intro, project row animations, rendering quality tiers, physics continuity, ramps and free flight, crane and arm transfers, alien stability, themes, reduced motion, responsive layout, and editor multiselection. To use an existing Chromium installation, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its executable path. Diagnostic hooks exist only in development builds.
 
 ## Assets
 
