@@ -155,18 +155,13 @@ export function contactShadow(width: number, depth: number) {
   }
   const texture = new THREE.DataTexture(data, pixels, pixels); texture.needsUpdate = true; texture.magFilter = texture.minFilter = THREE.LinearFilter;
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
-  // The slab's corners reach the canvas edges, which would slice the halo into
-  // a hard line; fade the shadow out in screen space before it gets there.
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vScreen;').replace('#include <project_vertex>', '#include <project_vertex>\nvScreen = gl_Position.xy / gl_Position.w;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vScreen;').replace('#include <opaque_fragment>', /* glsl */`
-      diffuseColor.a *= smoothstep(1.0, .8, abs(vScreen.x)) * smoothstep(1.0, .8, abs(vScreen.y));
-      #include <opaque_fragment>`);
-  };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spanX, spanZ), material);
   mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = -2;
   return {
     mesh,
+    // Past this distance from the slab the halo is under 5% of its strength,
+    // too faint to see; framing keeps everything within it on screen.
+    reach: falloff * 1.6,
     setDark(dark: boolean) { material.color.set(dark ? 0x000000 : 0x29243f); material.opacity = dark ? .55 : .15; material.userData.opacity = material.opacity; },
   };
 }

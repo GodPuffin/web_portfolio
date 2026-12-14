@@ -649,10 +649,32 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) tilt.set(0, 0); }
   function pointerBlur() { tilt.set(0, 0); }
   function motionChanged() { reduced = motionQuery.matches; if (reduced) { completeIntro(true); tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
+  // Where the slab and its shadow reach on screen at any mouse tilt, so the
+  // frustum keeps the whole platform, halo included, inside the canvas.
+  const platformBounds = (() => {
+    const probe = camera.clone(); const bounds = { left: Infinity, right: -Infinity, height: 0 }; const point = new THREE.Vector3();
+    const halfWidth = layout.floor.width / 2, halfDepth = layout.floor.depth / 2;
+    const extents: [number, number, number][] = [];
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      extents.push([x * halfWidth, floorY, z * halfDepth], [x * halfWidth, floorY - .35, z * halfDepth]);
+      extents.push([seat.mesh.position.x + x * (halfWidth + seat.reach), seat.mesh.position.y, seat.mesh.position.z + z * (halfDepth + seat.reach)]);
+    }
+    for (const theta of [-.18, 0, .18]) for (const phi of [-.12, 0, .12]) {
+      const orbit = baseOrbit.clone(); orbit.theta += theta; orbit.phi += phi;
+      probe.position.setFromSpherical(orbit).add(target); probe.lookAt(target); probe.updateMatrixWorld();
+      for (const extent of extents) {
+        point.set(...extent).applyMatrix4(probe.matrixWorldInverse);
+        bounds.left = Math.min(bounds.left, point.x); bounds.right = Math.max(bounds.right, point.x); bounds.height = Math.max(bounds.height, Math.abs(point.y));
+      }
+    }
+    return bounds;
+  })();
   function resize() {
     const width = host.clientWidth; const height = host.clientHeight; if (!width || !height) return; renderer.setSize(width, height, false); post.setSize(width, height);
-    const aspect = width / height; const vertical = Math.max(23, 29 / aspect);
-    camera.left = -vertical * aspect / 2; camera.right = vertical * aspect / 2; camera.top = vertical / 2; camera.bottom = -vertical / 2; camera.updateProjectionMatrix(); dirty = true;
+    // Centre the view on the platform and leave a small margin past its halo.
+    const margin = .35; const span = Math.max(29, platformBounds.right - platformBounds.left + 2 * margin); const centre = (platformBounds.left + platformBounds.right) / 2;
+    const aspect = width / height; const vertical = Math.max(23, 2 * (platformBounds.height + margin), span / aspect);
+    camera.left = centre - vertical * aspect / 2; camera.right = centre + vertical * aspect / 2; camera.top = vertical / 2; camera.bottom = -vertical / 2; camera.updateProjectionMatrix(); dirty = true;
   }
   window.addEventListener('pointermove', pointerMove, { passive: true }); window.addEventListener('pointerout', pointerLeave, { passive: true }); window.addEventListener('blur', pointerBlur); motionQuery.addEventListener('change', motionChanged);
   const observer = new ResizeObserver(resize); observer.observe(host); resize();
