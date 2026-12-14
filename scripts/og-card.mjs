@@ -35,7 +35,7 @@ img { position: absolute; left: 508px; top: 122px; width: 684px; }
   <div class="site">marcus-lee.net</div>
   <div class="text">
     <h1>Marcus Lee</h1>
-    <p><span style="color: #ae3ec9">Computer Engineering</span> at <span style="color: #1971c2">UBC</span>, heading to <span style="color: #e03131">EPFL</span> in 2027.</p>
+    <p><span style="color: #ae3ec9">Computer Engineering</span><br>student at <span style="color: #1971c2">UBC</span>.</p>
     <div class="tags"><span class="tag" style="--accent: #c2255c">Robot learning</span><span class="tag" style="--accent: #4263eb">Hardware</span><span class="tag" style="--accent: #0b7285">Software</span></div>
   </div>
   <img alt="">
