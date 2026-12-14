@@ -104,6 +104,9 @@ test('minimal portfolio has inline projects, work, education and the footer; mob
   await expect(page.locator('.factory-host')).toHaveAttribute('data-status', 'ready', { timeout: 45000 });
   await page.evaluate(() => (window as any).__factory.pause());
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The two footer notes fit side by side on a phone.
+  const footerTops = await page.locator('.site-footer > span').evaluateAll(spans => spans.map(span => Math.round(span.getBoundingClientRect().top)));
+  expect(new Set(footerTops).size).toBe(1);
   await page.screenshot({path:testInfo.outputPath('portfolio-final-mobile.png'),fullPage:true});
   expect(errors).toEqual([]);
 });
