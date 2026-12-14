@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import RAPIER from '@dimforge/rapier3d-compat';
+// The physics WebAssembly ships as its own file and is ready once this import resolves.
+import RAPIER from '@dimforge/rapier3d';
 import approved from './approved-layout.json';
 import { parseLayout } from './layout';
 import { CraneRope } from './crane-rope';
@@ -64,7 +65,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
   const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World; let glass: ReturnType<typeof glassMaterial> | undefined;
   try {
-    await Promise.all([RAPIER.init(), ...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi'])].map(async asset => {
+    await Promise.all([...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi'])].map(async asset => {
       const model = (await loader.loadAsync(`/models/${asset}.glb`)).scene;
       model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
         const materials = Array.isArray(o.material) ? o.material : [o.material];
