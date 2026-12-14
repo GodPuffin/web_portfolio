@@ -551,30 +551,48 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   report(.72);
   // Batch only fixed geometry. The crane, arm, and every loose prop remain independently movable.
-  // Batching waits for the assembly intro, which moves each placed piece on its own.
-  function batchStatic() {
-    objects.updateMatrixWorld(true); const batches = new Map<string, { material: THREE.Material; meshes: THREE.Mesh[]; geometries: THREE.BufferGeometry[] }>();
+  // The merge is planned while loading, with every piece in place. The assembly intro moves each
+  // placed piece on its own, so the merged meshes replace the pieces only once it lands.
+  type Batch = { meshes: THREE.Mesh[]; merged: THREE.Mesh };
+  function planBatches() {
+    objects.updateMatrixWorld(true); const groups = new Map<string, { material: THREE.Material; meshes: THREE.Mesh[]; geometries: THREE.BufferGeometry[] }>();
     objects.traverse(o => {
       if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || o.material.transparent || o.userData.factoryLight) return;
       const signature = (Object.entries(o.geometry.attributes) as [string, THREE.BufferAttribute][]).map(([key, value]) => `${key}:${value.itemSize}:${value.normalized}`).join('|'); const key = o.material.uuid + signature;
-      let batch = batches.get(key); if (!batch) { batch = { material: o.material, meshes: [], geometries: [] }; batches.set(key, batch); }
-      batch.meshes.push(o); batch.geometries.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+      let group = groups.get(key); if (!group) { group = { material: o.material, meshes: [], geometries: [] }; groups.set(key, group); }
+      group.meshes.push(o); group.geometries.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
     });
-    for (const batch of batches.values()) {
-      const merged = batch.meshes.length > 1 ? mergeGeometries(batch.geometries, false) : null; batch.geometries.forEach(g => g.dispose()); if (!merged) continue;
-      batch.meshes.forEach(mesh => mesh.removeFromParent()); const mesh = new THREE.Mesh(merged, batch.material); mesh.castShadow = true; mesh.receiveShadow = true; objects.add(mesh);
+    const plan: Batch[] = [];
+    for (const group of groups.values()) {
+      const geometry = group.meshes.length > 1 ? mergeGeometries(group.geometries, false) : null; group.geometries.forEach(g => g.dispose()); if (!geometry) continue;
+      const merged = new THREE.Mesh(geometry, group.material); merged.castShadow = true; merged.receiveShadow = true; plan.push({ meshes: group.meshes, merged });
     }
+    return plan;
+  }
+  let batches: Batch[] | null = null; let batched = false;
+  function batchOnce() {
+    if (batched) return; batched = true;
+    for (const { meshes, merged } of batches ??= planBatches()) { meshes.forEach(mesh => mesh.removeFromParent()); objects.add(merged); }
   }
   const tilt = new THREE.Vector2();
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)'); let reduced = motionQuery.matches;
   let developmentPaused = false;
   const baseOrbit = new THREE.Spherical().setFromVector3(cameraBase.clone().sub(target));
-  let batched = false;
-  function batchOnce() { if (!batched) { batched = true; batchStatic(); } }
   // Assembly intro: the floor rises, then each piece drops in from the back of
   // the room toward the viewer. Structures land first, then machines, fixtures
   // and finally the cargo. The simulation holds still until everything lands.
-  type IntroPiece = { object: THREE.Object3D; position: THREE.Vector3; scale: THREE.Vector3; pivot: THREE.Vector3; visible: boolean; delay: number; duration: number; drop: number; overshoot: number };
+  // A piece hides by clearing its meshes' layers, not their visibility. Layers are not inherited,
+  // so a light inside a piece (the magnet's, a scanner's) stays in the scene and only dims. The
+  // light count every lit shader was compiled for never changes, so nothing compiles mid-intro.
+  type IntroPart = { object: THREE.Object3D; mask: number };
+  type IntroLight = { light: THREE.Light; intensity: number };
+  type IntroPiece = { object: THREE.Object3D; position: THREE.Vector3; scale: THREE.Vector3; pivot: THREE.Vector3; parts: IntroPart[]; lights: IntroLight[]; delay: number; duration: number; drop: number; overshoot: number };
+  function introParts(object: THREE.Object3D) {
+    const parts: IntroPart[] = []; const lights: IntroLight[] = [];
+    object.traverse(o => { if (o instanceof THREE.Light) lights.push({ light: o, intensity: o.intensity }); else if (o instanceof THREE.Mesh) parts.push({ object: o, mask: o.layers.mask }); });
+    return { parts, lights };
+  }
+  const introShown = (piece: IntroPiece) => piece.parts.some(part => part.object.layers.mask !== 0);
   const introTiming = [
     { offset: 0, duration: .62, drop: 2.6, overshoot: .7 }, // walls, doors, catwalks
     { offset: .12, duration: .56, drop: 2.2, overshoot: 1.2 }, // machines, belts, pipes, rigs
@@ -605,11 +623,11 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     const pieces = entries.map(({ object, tier, late, pivot, depth }, index): IntroPiece => {
       const timing = introTiming[tier]; const wave = (depth - farthest) / Math.max(nearest - farthest, 1e-3);
       const jitter = ((Math.sin(index * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1;
-      return { object, position: object.position.clone(), scale: object.scale.clone(), pivot, visible: object.visible, delay: .24 + timing.offset + wave * .8 + jitter * .06 + (late ? .06 : 0), duration: timing.duration, drop: timing.drop, overshoot: timing.overshoot };
+      return { object, position: object.position.clone(), scale: object.scale.clone(), pivot, ...introParts(object), delay: .24 + timing.offset + wave * .8 + jitter * .06 + (late ? .06 : 0), duration: timing.duration, drop: timing.drop, overshoot: timing.overshoot };
     });
     // The lift hangs from the crane's arm: it shares the crane's pivot and timing.
     const cranePiece = pieces.find(piece => piece.object === crane);
-    if (cranePiece) pieces.push({ ...cranePiece, object: lift, position: lift.position.clone(), scale: lift.scale.clone(), visible: lift.visible });
+    if (cranePiece) pieces.push({ ...cranePiece, object: lift, position: lift.position.clone(), scale: lift.scale.clone(), ...introParts(lift) });
     intro = { time: 0, playing: false, end: Math.max(...pieces.map(piece => piece.delay + piece.duration)), floorY: floor.position.y, pieces };
     poseIntro(0); camera.position.copy(cameraIdeal()); camera.lookAt(target);
   }
@@ -620,7 +638,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     const seatMaterial = seat.mesh.material as THREE.MeshBasicMaterial; seat.mesh.scale.set(.86 + .14 * rise, .86 + .14 * rise, 1); seatMaterial.opacity = seatMaterial.userData.opacity * rise;
     for (const piece of intro.pieces) {
       const progress = THREE.MathUtils.clamp((time - piece.delay) / piece.duration, 0, 1);
-      piece.object.visible = piece.visible && progress > 0; if (!progress) continue;
+      for (const part of piece.parts) part.object.layers.mask = progress > 0 ? part.mask : 0;
+      for (const { light, intensity } of piece.lights) light.intensity = progress > 0 ? intensity : 0;
+      if (!progress) continue;
       const grow = THREE.MathUtils.lerp(.4, 1, easeOutBack(progress, piece.overshoot));
       piece.object.scale.copy(piece.scale).multiplyScalar(grow);
       piece.object.position.copy(piece.position).sub(piece.pivot).multiplyScalar(grow).add(piece.pivot);
@@ -632,7 +652,11 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   function completeIntro(snapCamera = false) {
     if (!intro) return;
-    for (const piece of intro.pieces) { piece.object.position.copy(piece.position); piece.object.scale.copy(piece.scale); piece.object.visible = piece.visible; }
+    for (const piece of intro.pieces) {
+      piece.object.position.copy(piece.position); piece.object.scale.copy(piece.scale);
+      for (const part of piece.parts) part.object.layers.mask = part.mask;
+      for (const { light, intensity } of piece.lights) light.intensity = intensity;
+    }
     floor.scale.set(1, 1, 1); floor.position.y = intro.floorY; intro = null;
     const seatMaterial = seat.mesh.material as THREE.MeshBasicMaterial; seat.mesh.scale.set(1, 1, 1); seatMaterial.opacity = seatMaterial.userData.opacity;
     cameraIntro.theta = cameraIntro.phi = 0; cameraIntro.zoom = 1; camera.zoom = 1; camera.updateProjectionMatrix();
@@ -751,6 +775,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       document.removeEventListener('visibilitychange', visibility); canvas.removeEventListener('webglcontextlost', contextLost); canvas.removeEventListener('webglcontextrestored', contextRestored);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>(); const textures = new Set<THREE.Texture>();
       [scene, ...models.values()].forEach(root => root.traverse(o => { if (o instanceof THREE.Mesh) { geometries.add(o.geometry); for (const material of Array.isArray(o.material) ? o.material : [o.material]) { materials.add(material); if (material instanceof THREE.MeshStandardMaterial && material.map) textures.add(material.map); } } }));
+      batches?.forEach(({ merged }) => geometries.add(merged.geometry));
       geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); environment.dispose(); physics.free(); post.dispose(); seat.mesh.geometry.dispose(); (seat.mesh.material as THREE.MeshBasicMaterial).map?.dispose(); renderer.dispose(); canvas.remove();
       if (import.meta.env.DEV) delete (window as unknown as { __factory?: unknown }).__factory;
     },
@@ -764,11 +789,17 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     step(1 / 60);
     if (performance.now() - chunkStart > 12 && !document.hidden) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
   }
+  batches = planBatches();
   applyTheme(options().theme);
   // Compile shaders off the main thread where supported, then draw once with
   // every piece in place so shadow programs are ready before the reveal.
   try { await renderer.compileAsync(scene, camera); } catch { /* The first render compiles them instead. */ }
   draw();
+  // Draw once more with the merged meshes standing in for the pieces they replace, so their
+  // buffers upload now and the swap when the intro lands costs nothing.
+  for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.disableAll()); objects.add(merged); }
+  draw();
+  for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.enable(0)); merged.removeFromParent(); }
   if (reduced) batchOnce(); else { prepareIntro(); draw(); }
   report(1);
   last = performance.now(); animation = requestAnimationFrame(animate);
@@ -778,7 +809,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, camera: camera.position.toArray(), reduced, post: post.inspect() }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); draw(); dirty = true; },
     project(x: number, y: number, z: number) { const p = v3(x, y, z).project(camera); const rect = canvas.getBoundingClientRect(); return { x: rect.left + (p.x + 1) * rect.width / 2, y: rect.top + (1 - p.y) * rect.height / 2 }; },
     rig: () => ({ tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), crane: lift.position.toArray(), paths, tubePoints: tubePoints.map(p => p.toArray()), aliens: aliens.map(a => ({ phase: a.phase, position: a.body.translation() })) }),
-    introFrame(time: number) { if (!intro) return null; intro.playing = false; poseIntro(time); camera.position.copy(cameraIdeal()); camera.lookAt(target); draw(); return { end: intro.end, pieces: intro.pieces.length, shown: intro.pieces.filter(piece => piece.object.visible).length, floor: floor.scale.x }; },
+    introFrame(time: number) { if (!intro) return null; intro.playing = false; poseIntro(time); camera.position.copy(cameraIdeal()); camera.lookAt(target); draw(); return { end: intro.end, pieces: intro.pieces.length, shown: intro.pieces.filter(introShown).length, floor: floor.scale.x }; },
     motion: () => ({ crane: { phase: craneState.state, goal: craneState.goal.toArray(), magnet: magnet.localToWorld(v3(0, -.9, 0)).toArray(), rope: { points: rope.points.map(p => p.toArray()), length: rope.length, attachment: magnet.getWorldPosition(new THREE.Vector3()).toArray(), velocity: magnetVelocity.toArray() }, item: craneState.carried?.id }, arm: { phase: armState.state, goal: armState.goal.toArray(), tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), angles: [joints[0].rotation.y, joints[1].rotation.z, joints[2].rotation.z], opening: armState.opening, fingers: fingers.map(({ pivot }) => ({ rotation: pivot.quaternion.toArray(), tip: pivot.localToWorld(v3(0, .3, 0)).toArray() })), item: armState.carried?.id }, boxes: cargo.filter(c => !c.authored).map(c => ({ id: c.id, stage: c.stage, held: c.held, position: Object.values(c.body.translation()), velocity: Object.values(c.body.linvel()), rotation: Object.values(c.body.rotation()), angularVelocity: Object.values(c.body.angvel()), contacts: cargoContacts(c), bottom: new THREE.Box3().setFromObject(c.mesh).min.y, beltContact: c.beltContact, beltImpulse: c.beltImpulse.toArray(), visible: c.mesh.visible, dynamic: c.body.isDynamic() })) }),
     probeCargo(position: [number, number, number], velocity: [number, number, number], rotation: [number, number, number, number], stage: Stage = 'outlet') { completeIntro(true); const item = createBox(v3(...position), stage); if (!item) throw Error('Cargo limit reached'); item.body.setLinvel(v3(...velocity), true); item.body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true); item.mesh.quaternion.copy(item.body.rotation()); return item.id; },
     trace(seconds: number) { completeIntro(true); const frames = []; for (let i = 0; i < Math.round(seconds * 60); i++) { step(1 / 60); frames.push((window as unknown as { __factory: { motion(): unknown } }).__factory.motion()); } draw(); return frames; },
