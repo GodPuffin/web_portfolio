@@ -763,17 +763,18 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     dirty = true;
   }
   let visible = !document.hidden; let inView = true; let lost = false; let animation = 0; let last = performance.now(); let accumulator = 0;
-  const intersection = new IntersectionObserver(entries => { inView = entries[0].isIntersecting; last = performance.now(); accumulator = 0; dirty = true; }, { rootMargin: '100px' }); intersection.observe(host);
+  const intersection = new IntersectionObserver(entries => { inView = entries.at(-1)!.isIntersecting; last = performance.now(); accumulator = 0; dirty = true; }, { rootMargin: '100px' }); intersection.observe(host);
   function visibility() { visible = !document.hidden; last = performance.now(); accumulator = 0; }
   function contextLost(event: Event) { event.preventDefault(); lost = true; }
   function contextRestored() { lost = false; last = performance.now(); dirty = true; }
   document.addEventListener('visibilitychange', visibility); canvas.addEventListener('webglcontextlost', contextLost); canvas.addEventListener('webglcontextrestored', contextRestored);
-  // Steps the effects down a tier when the page cannot hold about 40 fps, and
+  // Steps the effects down a tier when the page cannot hold about 25 fps, and
   // never back up, so quality does not oscillate. A forced tier is left alone.
+  // Low-power modes cap frames at 30 fps; lower quality would not help, so that is not counted as slow.
   let slowFrames = 0; let settledFrames = 0;
   function governQuality(dt: number) {
     if (forced || quality === 'low' || ++settledFrames < 60) return;
-    slowFrames = dt > 1 / 40 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+    slowFrames = dt > 1 / 25 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
     if (slowFrames < 90) return;
     quality = quality === 'high' ? 'medium' : 'low'; slowFrames = 0; settledFrames = 0;
     if (quality === 'low') renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -824,27 +825,32 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       if (import.meta.env.DEV) delete (window as unknown as { __factory?: unknown }).__factory;
     },
   };
-  updateCrane(0); updateArm(0);
-  // Prepare an operating factory before its first visible frame. Running the
-  // real simulation preserves belt contacts, suspended cargo, and rig poses.
-  // The work is split into short chunks so the page stays responsive meanwhile.
-  const prewarmFrames = 35 * 60; let chunkStart = performance.now();
-  for (let frame = 0; frame < prewarmFrames; frame++) {
-    step(1 / 60);
-    if (performance.now() - chunkStart > 12 && !document.hidden) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
-  }
-  batches = planBatches();
-  applyTheme(options().theme);
-  // Compile shaders off the main thread where supported, then draw once with
-  // every piece in place so shadow programs are ready before the reveal.
-  try { await renderer.compileAsync(scene, camera); } catch { /* The first render compiles them instead. */ }
-  draw();
-  // Draw once more with the merged meshes standing in for the pieces they replace, so their
-  // buffers upload now and the swap when the intro lands costs nothing.
-  for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.disableAll()); objects.add(merged); }
-  draw();
-  for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.enable(0)); merged.removeFromParent(); }
-  if (reduced) batchOnce(); else { prepareIntro(); draw(); }
+  // From here on a failure releases the canvas, context and listeners before it is reported.
+  try {
+    updateCrane(0); updateArm(0);
+    // Prepare an operating factory before its first visible frame. Running the
+    // real simulation preserves belt contacts, suspended cargo, and rig poses.
+    // The work is split into short chunks so the page stays responsive meanwhile.
+    const prewarmFrames = 35 * 60; let chunkStart = performance.now();
+    for (let frame = 0; frame < prewarmFrames; frame++) {
+      step(1 / 60);
+      if (performance.now() - chunkStart > 12) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
+    }
+    batches = planBatches();
+    applyTheme(options().theme);
+    // Compile shaders off the main thread where supported, then draw once with
+    // every piece in place so shadow programs are ready before the reveal.
+    try { await renderer.compileAsync(scene, camera); } catch { /* The first render compiles them instead. */ }
+    draw();
+    // Bloom runs only in dark mode. Draw once with it on, so the first switch to dark compiles nothing.
+    if (currentTheme === 'light' && post.quality !== 'low') { post.setDark(true); draw(); post.setDark(false); }
+    // Draw once more with the merged meshes standing in for the pieces they replace, so their
+    // buffers upload now and the swap when the intro lands costs nothing.
+    for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.disableAll()); objects.add(merged); }
+    draw();
+    for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.enable(0)); merged.removeFromParent(); }
+    if (reduced) batchOnce(); else { prepareIntro(); draw(); }
+  } catch (error) { try { api.dispose(); } catch { /* Keep the startup error. */ } throw error; }
   report(1);
   last = performance.now(); animation = requestAnimationFrame(animate);
   if (import.meta.env.DEV) {

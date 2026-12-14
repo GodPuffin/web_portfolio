@@ -18,10 +18,17 @@ function initialTheme(): 'light' | 'dark' {
 export default function App() {
   const [theme, setTheme] = useState(initialTheme);
   const [lang, setLang] = useState(initialLang);
+  useEffect(() => { document.documentElement.dataset.scheme = theme; }, [theme]);
+  // Until the visitor picks a theme, follow the system's, including when it changes.
   useEffect(() => {
-    document.documentElement.dataset.scheme = theme;
-    try { localStorage.setItem(themeKey, theme); } catch { /* Storage can be unavailable in private browsing. */ }
-  }, [theme]);
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => { let saved = null; try { saved = localStorage.getItem(themeKey); } catch { /* Storage can be unavailable in private browsing. */ } if (!saved) setTheme(system.matches ? 'dark' : 'light'); };
+    system.addEventListener('change', follow); return () => system.removeEventListener('change', follow);
+  }, []);
+  function toggleTheme() {
+    const next = theme === 'light' ? 'dark' : 'light'; setTheme(next);
+    try { localStorage.setItem(themeKey, next); } catch { /* As above. */ }
+  }
   useEffect(() => {
     document.documentElement.lang = lang;
     try { localStorage.setItem(languageKey, lang); } catch { /* As above. */ }
@@ -38,7 +45,7 @@ export default function App() {
         <a className="social-icon accent-grape" href="mailto:fromportfolio@puffin.mozmail.com" aria-label={t.email} title={t.email}><Mail size={20} /></a>
         <a className="social-icon accent-orange" href="/resume.pdf" target="_blank" rel="noreferrer" aria-label={t.resume} title={t.resume}><Download size={20} /></a>
         <button className="social-icon lang-toggle" onClick={() => setLang(l => l === 'en' ? 'fr' : 'en')} lang={t.other.lang} aria-label={t.other.label} title={t.other.label}>{t.other.code}</button>
-        <button className="social-icon theme-toggle" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label={themeLabel} title={themeLabel} aria-pressed={theme === 'dark'}>{theme === 'light' ? <MoonStar size={20} /> : <Sun size={20} />}</button>
+        <button className="social-icon theme-toggle" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>{theme === 'light' ? <MoonStar size={20} /> : <Sun size={20} />}</button>
       </nav>
     </header>
     <main>
