@@ -65,7 +65,7 @@ export class FactoryPost {
     const occlusionSize = this.occlusion.setSize.bind(this.occlusion);
     this.occlusion.setSize = (width: number, height: number) => { const scale = this.occlusionScale(); occlusionSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))); };
     // Lit surfaces stay below the threshold in dark mode; lamps, screens and the magnet rise above it.
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .5, .18, 1);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .1, 1.05);
     // A gentle miniature-style blur toward the top and bottom edges, in focus across the line.
     this.tiltX = new ShaderPass(tiltShift('x')); this.tiltY = new ShaderPass(tiltShift('y'));
     const output = new OutputPass();
@@ -155,6 +155,14 @@ export function contactShadow(width: number, depth: number) {
   }
   const texture = new THREE.DataTexture(data, pixels, pixels); texture.needsUpdate = true; texture.magFilter = texture.minFilter = THREE.LinearFilter;
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false });
+  // The slab's corners reach the canvas edges, which would slice the halo into
+  // a hard line; fade the shadow out in screen space before it gets there.
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vScreen;').replace('#include <project_vertex>', '#include <project_vertex>\nvScreen = gl_Position.xy / gl_Position.w;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vScreen;').replace('#include <opaque_fragment>', /* glsl */`
+      diffuseColor.a *= smoothstep(1.0, .8, abs(vScreen.x)) * smoothstep(1.0, .8, abs(vScreen.y));
+      #include <opaque_fragment>`);
+  };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spanX, spanZ), material);
   mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = -2;
   return {
