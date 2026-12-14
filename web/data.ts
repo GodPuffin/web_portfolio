@@ -1,5 +1,5 @@
-// Content mirrors the live site's wording. Projects run newest to oldest, with
-// Family Plan Manager last as on the live site.
+// Projects and the intro follow the live site's wording, newest to oldest with
+// Family Plan Manager last as on the live site. Experience keeps the earlier wording.
 export const projects = [
   { title: 'Doom WM', type: 'AI × world models', description: 'An action-conditioned visual world model with graph memory for goal-image navigation in ViZDoom, with procedural mazes and evaluation tools for studying place recognition, memory, and long-horizon planning.', tech: ['Python', 'PyTorch', 'World Models', 'Computer Vision'], links: [] },
   { title: 'Argus', type: 'AI × computer vision', description: 'Live-video analysis platform with visual event detection, semantic search, and AI incident reporting. Won two sponsor prizes at Cal Hacks (UC Berkeley).', tech: ['TypeScript', 'AI', 'Computer Vision', 'Web Development'], links: [{ label: 'GitHub', href: 'https://github.com/GodPuffin/Argus' }, { label: 'Devpost', href: 'https://devpost.com/software/argus-w6i0pv' }] },
@@ -11,17 +11,20 @@ export const projects = [
 ];
 export const experience = [
   { company: 'Fundica', positions: [
-    { title: 'Software / AI Developer', date: 'May 2026 – August 2026', description: ['Developed AI workflows for funding program discovery, source validation, and semantic search, building on the change-detection and data-entry tools from earlier terms.'], skills: ['Python', 'PHP', 'AI', 'Web Scraping', 'SQL'] },
-    { title: 'Development Intern', date: 'June – August 2024, April – June 2025', description: ["Full stack work on Fundica's core platform. Built an internal AI data entry tool, then designed an AI-powered change-detection system that monitors funding program websites and flags meaningful changes, helping analysts keep the funding database current."], skills: ['PHP', 'SQL', 'JavaScript', 'TypeScript', 'Python', 'AI', 'Web Scraping'] },
-  ] },
-  { company: '296 - The Northern Knights', positions: [
-    { title: 'Technical Mentor', date: '2022 – 2026', description: ['Mentored FIRST Robotics students across software, CAD, electronics, whole-robot debugging, and on-field strategy.'], skills: ['Teaching', 'Robotics', 'CAD', 'Electronics'] },
-    { title: 'Team Captain & Lead Programmer', date: '2017 – 2022', description: ['Developed Java software for swerve drive, computer vision, and autonomous navigation, integrating perception, PID/feedforward control, and electromechanical systems on competition robots.'], skills: ['Java', 'Robotics', 'Computer Vision', 'Controls', 'Leadership'] },
+    { title: 'AI/Software Engineer', date: 'June 2024 – August 2026', description: [
+      "Led development of an AI-agent system for funding program discovery, listing, and change tracking, giving Fundica's data team a more efficient workflow for maintaining an accurate and up-to-date database of funding opportunities.",
+      'Contributed to an automated funding application platform that enables clients to apply across a wide range of programs through online forms, application portals, contact emails, and other submission workflows.',
+      "Developed and maintained full-stack features across Fundica's core Advisor Pro and White Label products, contributing to both new functionality and ongoing improvements to production systems.",
+    ], skills: ['PHP', 'SQL', 'JavaScript', 'TypeScript', 'Python', 'AI', 'Machine Learning', 'Web Scraping'] },
   ] },
   { company: 'Lac Marois Country Club', positions: [
-    { title: 'Camp Director', date: 'Summer 2025', description: ['Responsible for planning and running all camp activities, ensuring safety of campers, and providing a fun and engaging experience.'], skills: ['Leadership', 'Teaching', 'Project Management'] },
-    { title: 'Head of Sailing', date: 'Summer 2023', description: ['Responsible for planning and running sailing events, training new sailors, and maintaining boats.'], skills: ['Leadership', 'Teaching'] },
-    { title: 'Camp Instructor', date: 'Summer 2022, 2021', description: ['Teaching sailing, swimming, canoeing, and more to kids.'], skills: ['Teaching'] },
+    { title: 'Director', date: 'July 2025 – August 2025', description: [
+      'Led a team of 20+ staff.',
+      'Responsible for planning and running all camp activities, ensuring safety of campers, and providing a fun and engaging experience.',
+    ], skills: ['Leadership', 'Teaching', 'Project Management'] },
+  ] },
+  { company: '296 - The Northern Knights', positions: [
+    { title: 'Mentor', date: '2022 – Present', description: ['Serving as technical mentor to help FIRST robotics team with everything from software design to on-field coaching.'], skills: ['Java', 'Robotics', 'Teaching', 'Computer Vision', 'CAD', 'Electronics'] },
   ] },
 ];
 export const education = [

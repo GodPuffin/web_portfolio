@@ -38,7 +38,7 @@ export default function App() {
           <h1>Hello, I’m Marcus <span className="wave-emoji" aria-label="waving hand">👋</span></h1>
           <p>I’m a <span className="accent-grape">Computer Engineering</span> student at the <a className="accent-blue" href="https://www.ubc.ca/" target="_blank" rel="noreferrer">University of British Columbia</a>, with a background in <span className="accent-green">Computer Science</span> and <span className="accent-orange">Math</span>, heading to <a className="accent-red" href="https://www.epfl.ch/" target="_blank" rel="noreferrer">EPFL</a> on exchange in Spring 2027.</p>
           <p>I build across <span className="accent-indigo">mechanical</span>, <span className="accent-violet">electrical</span>, and <span className="accent-cyan">software</span> systems, and lately I’ve been focused on <span className="accent-pink">robot learning</span>.</p>
-          <p>When I’m not coding, you can find me <span className="accent-teal">skiing</span>, <span className="accent-indigo">sailing</span>, or <span className="accent-brown">rock climbing</span>.</p>
+          <p>When I’m not coding, you can find me outdoors <span className="accent-teal">skiing</span> or <span className="accent-brown">rock climbing</span>.</p>
         </div>
         <div className="factory-stage">
           <Factory theme={theme} />
