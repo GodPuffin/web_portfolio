@@ -17,12 +17,12 @@ await site.addStyleTag({ content: 'html, body { background: transparent !importa
 await site.waitForTimeout(500);
 const factory = (await site.locator('.factory-stage canvas').screenshot({ omitBackground: true })).toString('base64');
 
-const font = readFileSync(new URL('../public/fonts/NeueMontreal-Medium.otf', import.meta.url)).toString('base64');
+const font = readFileSync(new URL('../public/fonts/Outfit-Variable.woff2', import.meta.url)).toString('base64');
 const card = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 await card.setContent(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-@font-face { font-family: 'Neue Montreal'; src: url(data:font/otf;base64,${font}); font-weight: 500; }
+@font-face { font-family: 'Outfit'; src: url(data:font/woff2;base64,${font}) format('woff2'); font-weight: 100 900; }
 html, body { margin: 0; }
-.card { position: relative; width: 1200px; height: 630px; overflow: hidden; font: 500 16px 'Neue Montreal', Arial, sans-serif; color: #212529; -webkit-font-smoothing: antialiased;
+.card { position: relative; width: 1200px; height: 630px; overflow: hidden; font: 500 16px 'Outfit', Arial, sans-serif; color: #212529; -webkit-font-smoothing: antialiased;
   background: radial-gradient(ellipse 560px 380px at 815px 345px, rgba(112, 72, 232, .11), transparent 70%), radial-gradient(ellipse 420px 300px at 1010px 220px, rgba(66, 99, 235, .07), transparent 70%), #fff; }
 .site { position: absolute; left: 72px; top: 56px; font-size: 22px; color: #687078; letter-spacing: -.2px; }
 .text { position: absolute; left: 72px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
