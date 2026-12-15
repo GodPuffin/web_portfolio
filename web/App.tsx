@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Download, Mail, MoonStar, Plus, Sun } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 import { Github, Instagram, Linkedin } from './BrandIcons';
 import { education, experience, projects, techColor } from './data';
 import { ExpandableRow } from './ExpandableRow';
@@ -84,5 +85,6 @@ export default function App() {
       </div>
     </main>
     <footer className="site-footer"><span>{t.madeIn}</span><span>{t.updated} <time dateTime={__BUILD_TIME__}>{updated}</time></span></footer>
+    <Analytics />
   </div></LangContext>;
 }
