@@ -6,7 +6,7 @@
       // Match the saved or system theme, and the saved language, before the first paint.
       (() => { let saved, lang; try { saved = localStorage.getItem('portfolio-color-scheme'); lang = localStorage.getItem('portfolio-language'); } catch {} document.documentElement.dataset.scheme = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; if (lang === 'fr') document.documentElement.lang = 'fr'; })();
     </script>
-    <link rel="preload" href="/fonts/NeueMontreal-Medium.otf" as="font" type="font/otf" crossorigin />
+    <link rel="preload" href="/fonts/Outfit-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="viewport" content="minimum-scale=1, initial-scale=1, width=device-width" />
     <title>Marcus Lee</title>
     <meta name="description" content="Marcus Lee is a Computer Engineering student at UBC building mechanical, electrical and software systems, with a focus on robot learning." />
