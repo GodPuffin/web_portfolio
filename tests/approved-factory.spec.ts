@@ -252,7 +252,7 @@ test('conveyors leave airborne boxes to gravity and carry sideways boxes without
 test('theme changes the factory materials and light, persists, and camera reacts across the page', async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'light' }); await ready(page);
   await expect(page.getByRole('heading', { name: /^Hello, I’m Marcus/ })).toBeVisible();
-  expect(await page.locator('.intro').evaluate(el => getComputedStyle(el).fontFamily)).toContain('Neue Montreal');
+  expect(await page.locator('.intro').evaluate(el => getComputedStyle(el).fontFamily)).toContain('Outfit');
   await expect(page.locator('.factory-stage button')).toHaveCount(0);
   await expect(page.getByText('A little factory. Grab a box or a prop.', { exact: true })).toHaveCount(0);
   await expect(page.locator('.factory-host canvas')).not.toHaveAttribute('tabindex', '0');

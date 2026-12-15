@@ -1,6 +1,6 @@
-@font-face { font-family: 'Neue Montreal'; src: url('/fonts/NeueMontreal-Medium.otf') format('opentype'); font-display: swap; font-weight: 500; }
+@font-face { font-family: 'Outfit'; src: url('/fonts/Outfit-Variable.woff2') format('woff2'); font-display: swap; font-weight: 100 900; }
 :root {
-  font-family: 'Neue Montreal', Arial, sans-serif; font-size: 16px; color-scheme: light;
+  font-family: 'Outfit', Arial, sans-serif; font-size: 16px; color-scheme: light;
   color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased;
   --page: #fff; --ink: #212529; --body-text: #495057; --muted: #687078; --line: #dee2e6; --surface: #f8f9fa;
   --grape: #ae3ec9; --blue: #1971c2; --green: #2b8a3e; --orange: #d9480f; --indigo: #4263eb;
