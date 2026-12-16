@@ -20,7 +20,8 @@ test('factory loads with physical cargo throughout the system and continues both
   await page.locator('.factory-host').screenshot({ path: testInfo.outputPath('factory-populated-on-load.png') });
   await page.waitForTimeout(300); expect(await state(page)).toEqual(initial);
   const continuity = await page.evaluate(() => {
-    const f = (window as any).__factory, frames = f.trace(12), previous = new Map<string, any>();
+    // Long enough for a full arm cycle whatever phase the line loads in.
+    const f = (window as any).__factory, frames = f.trace(15), previous = new Map<string, any>();
     let maximumStep = 0;
     for (const frame of frames) for (const box of frame.boxes) {
       const before = previous.get(box.id);
@@ -80,17 +81,87 @@ test('automatic production loop completes both branches with physical cargo and 
   expect(Math.max(...heads) - Math.min(...heads)).toBeGreaterThan(.5);
   await page.evaluate(() => (window as any).__factory.reset());
   const paused = (await state(page)).time; await page.waitForTimeout(350); expect((await state(page)).time).toBe(paused);
+  await page.keyboard.press('b'); await page.keyboard.press('+'); expect((await state(page)).boxes).toHaveLength(0);
+  // A visitor picks a prop up and sets it down elsewhere: hovering shows a grab cursor, holding it a grabbing one.
   const target = await page.evaluate(() => { const f=(window as any).__factory; const prop=f.state().props.find((p:any)=>p.asset==='cone'&&p.x < -4&&p.z>4); return {...f.project(prop.x,prop.y+.07,prop.z),id:prop.id}; });
   const before = (await state(page)).props.find((p:any)=>p.id===target.id);
-  await page.mouse.move(target.x,target.y); await page.mouse.down(); await page.mouse.move(target.x+55,target.y-65,{steps:5}); await page.mouse.up();
-  expect((await state(page)).dragging).toBe(false); expect((await state(page)).props.find((p:any)=>p.id===target.id)).toEqual(before);
-  await page.keyboard.press('b'); await page.keyboard.press('+'); expect((await state(page)).boxes).toHaveLength(0);
+  await page.mouse.move(target.x,target.y);
+  await expect.poll(() => page.evaluate(() => (window as any).__factory.hover())).toEqual({ cursor: 'grab', target: target.id });
+  await page.mouse.down();
+  const holding = await state(page); expect(holding.dragging).toBe(true); expect(holding.held).toBe(target.id);
+  expect(await page.evaluate(() => (window as any).__factory.cursor())).toBe('grabbing');
+  const floor = await page.evaluate(() => (window as any).__factory.project(-6, .155, 7));
+  for (let i = 1; i <= 6; i++) { await page.mouse.move(target.x + (floor.x - target.x) * i / 6, target.y + (floor.y - target.y) * i / 6); await page.evaluate(() => (window as any).__factory.advance(.15)); }
+  await page.evaluate(() => (window as any).__factory.advance(.8));
+  const carried = await page.evaluate(id => ({ item: (window as any).__factory.item(id), landing: (window as any).__factory.landing() }), target.id);
+  // It floats above the floor, with a ring below marking where it will land.
+  expect(carried.landing.shown).toBe(true); expect(carried.item.position[1] - carried.landing.position[1]).toBeGreaterThan(.4);
+  await page.mouse.up(); await page.evaluate(() => (window as any).__factory.advance(2));
+  const dropped = await state(page); const moved = dropped.props.find((p:any)=>p.id===target.id);
+  expect(dropped.dragging).toBe(false); expect(await page.evaluate(() => (window as any).__factory.landing().shown)).toBe(false);
+  expect(Math.hypot(moved.x - before.x, moved.z - before.z)).toBeGreaterThan(1.5); expect(moved.y).toBeLessThan(.5); expect(moved.dynamic).toBe(true);
   await page.evaluate(() => (window as any).__factory.pause(false));
   await expect.poll(async () => (await state(page)).time).toBeGreaterThan(.1);
   await page.evaluate(() => { (window as any).__factory.pause(); (window as any).__factory.reset(); (window as any).__factory.advance(8); });
   await page.screenshot({ path:testInfo.outputPath('portfolio-final-desktop.png'),fullPage:true });
   expect(errors).toEqual([]);
 });
+test('the garage door opens on a click, lets a random prop roll out, then closes', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  await ready(page);
+  const door = await page.evaluate(() => { const f = (window as any).__factory; const c = f.door().center; return f.project(c[0], c[1], c[2]); });
+  await page.mouse.move(door.x, door.y);
+  await expect.poll(() => page.evaluate(() => (window as any).__factory.hover())).toEqual({ cursor: 'pointer', target: 'door' });
+  await page.mouse.down(); await page.mouse.up();
+  const opening = await state(page); expect(opening.door).toBe('opening'); expect(opening.spawned).toHaveLength(1);
+  // Only a closed door opens: clicking again while it moves adds nothing.
+  expect(await page.evaluate(() => (window as any).__factory.openDoor())).toBe(false);
+  const run = await page.evaluate(() => {
+    const f = (window as any).__factory; const phases: string[] = []; let highest = 0;
+    for (let i = 0; i < 48; i++) { f.advance(.25); const door = f.door(); highest = Math.max(highest, door.open); if (phases.at(-1) !== door.phase) phases.push(door.phase); }
+    return { phases, highest, state: f.state() };
+  });
+  expect(run.phases.slice(0, 3)).toEqual(['opening', 'open', 'closing']); expect(run.phases.at(-1)).toBe('closed'); expect(run.highest).toBe(1);
+  // The prop is out in the factory, in front of the wall, and a body like any other.
+  const [prop] = run.state.spawned; expect(prop.dynamic).toBe(true); expect(prop.gone).toBe(false);
+  expect(prop.z).toBeGreaterThan(-6.9); expect(prop.y).toBeGreaterThan(.15); expect(prop.y).toBeLessThan(1.2);
+  expect(await page.evaluate(() => (window as any).__factory.openDoor())).toBe(true);
+  // Reset puts the door back and clears what came out of it.
+  await page.evaluate(() => (window as any).__factory.reset());
+  const cleared = await state(page); expect(cleared.door).toBe('closed'); expect(cleared.spawned).toHaveLength(0);
+  expect(errors).toEqual([]);
+});
+
+test('the line carries any item set on it, and its scanner flags whatever is not a box', async ({ page }) => {
+  await ready(page);
+  const result = await page.evaluate(() => {
+    const f = (window as any).__factory; f.advance(.5);
+    const [a, b] = f.rig().paths.input; const cone = f.state().props.find((p: any) => p.asset === 'cone');
+    f.place(cone.id, [a.x + (b.x - a.x) * .25, 1.3, a.z + (b.z - a.z) * .25]);
+    const stages: string[] = []; let alarm: any = null;
+    for (let i = 0; i < 100; i++) {
+      f.advance(.25); const item = f.item(cone.id); const stage = item.stage + (item.held ? ' held' : '');
+      if (stages.at(-1) !== stage) stages.push(stage);
+      const s = f.state(); if (!alarm && s.alarms.sorter) alarm = { ...s.alarms, light: f.lights().emitters.find((e: any) => e.role === 'scan-sorter').color };
+    }
+    return { stages, alarm, home: f.item(cone.id), initial: [cone.x, cone.y, cone.z] };
+  });
+  // The crane lifts it from the input belt, the sorter sends it on, and the arm loads it onto the launcher.
+  for (const stage of ['input', 'input held', 'main', 'arm_wait held', 'launcher']) expect(result.stages).toContain(stage);
+  expect(result.alarm).toMatchObject({ sorter: true, flagged: 1, light: 'ff4d3d' });
+  // Launched out of the factory, the cone comes back to its place.
+  expect(result.home.gone).toBe(false); expect(Math.hypot(result.home.position[0] - result.initial[0], result.home.position[2] - result.initial[2])).toBeLessThan(.2);
+  // The boxing machine takes whatever lands on top of it, boxes it, and the prop returns later.
+  const boxing = await page.evaluate(() => {
+    const f = (window as any).__factory; const alien = f.state().props.find((p: any) => p.asset === 'oopi'); const boxed = f.state().boxed;
+    f.place(alien.id, [-5.5, 2.6, -3]); f.advance(1); const swallowed = f.item(alien.id);
+    f.advance(4); const output = f.state().boxed - boxed; f.advance(6);
+    return { swallowed, output, back: f.item(alien.id) };
+  });
+  expect(boxing.swallowed.gone).toBe(true); expect(boxing.swallowed.visible).toBe(false);
+  expect(boxing.output).toBeGreaterThanOrEqual(1); expect(boxing.back.gone).toBe(false); expect(boxing.back.visible).toBe(true);
+});
+
 test('minimal portfolio has inline projects, work, education and the footer; mobile fits', async ({ page }, testInfo) => {
   const errors: string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await ready(page);
@@ -297,6 +368,12 @@ test('system dark mode and reduced motion are honored without factory controls',
   await page.mouse.move(1350,850); await page.waitForTimeout(600);
   expect((await state(page)).time).toBe(before.time); expect(await page.evaluate(() => (window as any).__factory.appearance().camera)).toEqual(camera);
   await expect(page.locator('.factory-stage button')).toHaveCount(0);
+  // With motion reduced the factory holds still, so nothing can be picked up.
+  const prop = await page.evaluate(() => { const f = (window as any).__factory; const p = f.state().props.find((p: any) => p.asset === 'cone' && p.x < -4 && p.z > 4); return f.project(p.x, p.y + .07, p.z); });
+  await page.mouse.move(prop.x, prop.y); await page.waitForTimeout(200);
+  expect(await page.evaluate(() => (window as any).__factory.hover())).toEqual({ cursor: '', target: null });
+  await page.mouse.down(); await page.mouse.move(prop.x + 60, prop.y - 60, { steps: 4 }); await page.mouse.up();
+  expect((await state(page)).dragging).toBe(false); expect((await state(page)).props).toEqual(before.props);
 });
 
 test('factory assembles from an empty floor before production resumes', async ({ page }, testInfo) => {

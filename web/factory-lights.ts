@@ -5,8 +5,11 @@ type Activity = {
   time: number; craneBusy: boolean; armBusy: boolean; boxing: boolean;
   boxed: number; sorted: number; shipped: number; robotTransfers: number; exited: number;
   left: number; right: number; armPhase: string; gripperOpening: number;
-  boxes: { x: number; y: number; z: number; stage: string }[];
+  // Every item in the factory, boxes and loose props alike.
+  boxes: { id: string; kind: string; x: number; y: number; z: number; stage: string }[];
 };
+// A scanner that saw something other than a box: it flashes red and its screen says what it was.
+type Alarm = { until: number; kind: string };
 type Emitter = { asset: string; role: string; material?: THREE.MeshStandardMaterial; power: number; spill?: THREE.PointLight };
 type Face = { u: number; y: number; normal: THREE.Vector3 };
 type Channel = 'OUTPUT' | 'SORT' | 'SIGNAL' | 'LINE' | 'ARM' | 'DISPATCH';
@@ -20,6 +23,10 @@ export class FactoryLights {
   private dark = false;
   private activity?: Activity;
   private scannerPositions: THREE.Vector3[] = [];
+  private alarm: Record<'sorter' | 'exit', Alarm> = { sorter: { until: -1, kind: '' }, exit: { until: -1, kind: '' } };
+  private flagged = 0;
+  private seen = new Map<string, number>();
+  private lastTime = 0;
 
   constructor(definitions: LayoutObject[], placed: Map<string, THREE.Object3D>, palette: THREE.MeshStandardMaterial) {
     for (const definition of definitions) {
@@ -104,10 +111,25 @@ export class FactoryLights {
     if (this.activity) this.update(this.activity, 0);
   }
 
+  reset() { this.alarm.sorter.until = this.alarm.exit.until = -1; this.flagged = 0; this.seen.clear(); this.lastTime = 0; }
+
+  alarms() { const time = this.activity?.time ?? 0; return { sorter: this.alarm.sorter.until > time, exit: this.alarm.exit.until > time, flagged: this.flagged }; }
+
   update(activity: Activity, dt: number) {
+    if (activity.time < this.lastTime) this.reset(); this.lastTime = activity.time;
     this.activity = activity;
-    const near = (x: number, z: number, radius: number) => activity.boxes.reduce((closest, box) => box.y < 1.8 ? Math.max(closest, Math.exp(-((box.x - x) ** 2 + (box.z - z) ** 2) / radius ** 2)) : closest, 0);
+    const boxes = activity.boxes.filter(box => box.kind === 'box');
+    const near = (x: number, z: number, radius: number) => boxes.reduce((closest, box) => box.y < 1.8 ? Math.max(closest, Math.exp(-((box.x - x) ** 2 + (box.z - z) ** 2) / radius ** 2)) : closest, 0);
     const sorter = this.scannerPositions[0], exit = this.scannerPositions[1];
+    // Anything else passing under a scanner trips its alarm for a moment; each visit is counted once.
+    for (const [key, scanner] of [['sorter', sorter], ['exit', exit]] as const) {
+      const stranger = scanner && activity.boxes.find(box => box.kind !== 'box' && box.y < 1.8 && (box.x - scanner.x) ** 2 + (box.z - scanner.z) ** 2 < .55 ** 2);
+      if (!stranger) continue;
+      const last = this.seen.get(stranger.id); if (last === undefined || activity.time - last > 4) this.flagged++;
+      this.seen.set(stranger.id, activity.time); this.alarm[key] = { until: activity.time + 2.4, kind: stranger.kind };
+    }
+    const sorterAlarm = this.alarm.sorter.until > activity.time, exitAlarm = this.alarm.exit.until > activity.time;
+    const blink = Math.sin(activity.time * Math.PI * 5) > 0 ? 1 : .1;
     const scanSorter = sorter ? near(sorter.x, sorter.z, .5) : 0;
     const scanExit = exit ? near(exit.x, exit.z, .5) : 0;
     const junction = near(2.5, -.5, .48);
@@ -116,25 +138,32 @@ export class FactoryLights {
       wall: .85,
       crane: .12 + (activity.craneBusy ? 1.9 * pulse(0) : 0),
       launcher: .12 + (activity.armBusy || activity.boxes.some(box => box.stage === 'launcher') ? 1.9 * pulse(1.4) : 0),
-      'scan-sorter': .12 + scanSorter * 2.2, 'scan-exit': .12 + scanExit * 2.2,
-      'sorter-green': .8 * (1 - Math.max(scanSorter, junction)), 'sorter-amber': 1.2 * scanSorter * (1 - junction), 'sorter-red': 1.2 * junction,
-      'exit-green': .8 * (1 - scanExit), 'exit-amber': .95 * scanExit, 'exit-red': .04,
+      'scan-sorter': sorterAlarm ? 2.8 * blink : .12 + scanSorter * 2.2, 'scan-exit': exitAlarm ? 2.8 * blink : .12 + scanExit * 2.2,
+      'sorter-green': sorterAlarm ? 0 : .8 * (1 - Math.max(scanSorter, junction)), 'sorter-amber': sorterAlarm ? 0 : 1.2 * scanSorter * (1 - junction), 'sorter-red': sorterAlarm ? 1.9 * blink : 1.2 * junction,
+      'exit-green': exitAlarm ? 0 : .8 * (1 - scanExit), 'exit-amber': exitAlarm ? 0 : .95 * scanExit, 'exit-red': exitAlarm ? 1.9 * blink : .04,
     };
     const blend = dt === 0 ? 1 : 1 - Math.exp(-dt * 9);
     for (const emitter of this.emitters) {
       emitter.power = THREE.MathUtils.lerp(emitter.power, powers[emitter.role] ?? 0, blend);
       if (emitter.material) emitter.material.emissiveIntensity = emitter.power * (this.dark ? 1.35 : 1);
-      if (emitter.spill) emitter.spill.intensity = emitter.power * (this.dark ? 1.2 : .55);
+      if (emitter.spill) {
+        emitter.spill.intensity = emitter.power * (this.dark ? 1.2 : .55);
+        emitter.spill.color.setHex((emitter.role === 'scan-sorter' ? sorterAlarm : exitAlarm) ? 0xff4d3d : 0x7be8e0);
+      }
     }
     for (const display of this.displays) {
-      const stamp = `${this.dark}:${Math.floor(activity.time * 2)}`; if (stamp === display.stamp) continue; display.stamp = stamp;
-      this.drawDisplay(display, activity, scanSorter);
+      // Screens redraw twice a second, and four times while an alarm flashes.
+      const alarmed = sorterAlarm || exitAlarm;
+      const stamp = `${this.dark}:${Math.floor(activity.time * (alarmed ? 4 : 2))}:${sorterAlarm}:${exitAlarm}:${this.flagged}`; if (stamp === display.stamp) continue; display.stamp = stamp;
+      this.drawDisplay(display, activity, scanSorter, sorterAlarm, exitAlarm);
       display.texture.needsUpdate = true;
     }
   }
 
-  private drawDisplay(display: Display, activity: Activity, scanning: number) {
+  private drawDisplay(display: Display, activity: Activity, scanning: number, sorterAlarm = false, exitAlarm = false) {
     const ctx = display.context, width = ctx.canvas.width;
+    const alarm = display.channel === 'SORT' && sorterAlarm ? this.alarm.sorter : display.channel === 'DISPATCH' && exitAlarm ? this.alarm.exit : null;
+    if (alarm) { this.drawAlarm(ctx, width, display.channel, alarm, activity.time); return; }
     const accents: Record<Channel, string> = { OUTPUT: '#f4ce90', SORT: '#98dcca', SIGNAL: '#9bbde8', LINE: '#8bcbd3', ARM: '#c4aedc', DISPATCH: '#e8bc9c' };
     const accent = accents[display.channel];
     ctx.fillStyle = '#142831'; ctx.fillRect(0, 0, width, 128);
@@ -211,7 +240,19 @@ export class FactoryLights {
     }
   }
 
+  // The sorting and dispatch screens name what tripped their scanner.
+  private drawAlarm(ctx: CanvasRenderingContext2D, width: number, channel: Channel, alarm: Alarm, time: number) {
+    const on = Math.floor(time * 4) % 2 === 0;
+    ctx.fillStyle = on ? '#4a1519' : '#2c1216'; ctx.fillRect(0, 0, width, 128);
+    ctx.strokeStyle = '#ff7662'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, width - 8, 120);
+    ctx.fillStyle = '#ff9d8a'; ctx.font = '14px monospace'; ctx.fillText(`${channel} SCAN`, 14, 26);
+    ctx.fillStyle = on ? '#ffe0d6' : '#ff9d8a'; ctx.font = 'bold 30px monospace'; ctx.fillText('NOT A BOX', 14, 70);
+    const label = { cone: 'CONE', cog: 'COG', alien: 'ALIEN?!' }[alarm.kind] ?? alarm.kind.toUpperCase();
+    ctx.fillStyle = '#ffb09c'; ctx.font = '16px monospace'; ctx.fillText(`ITEM: ${label}`, 14, 104);
+    ctx.fillText(`#${String(this.flagged).padStart(2, '0')}`, width - 52, 26);
+  }
+
   inspect() {
-    return { emitters: this.emitters.map(({ asset, role, material, power, spill }) => ({ asset, role, power, intensity: material?.emissiveIntensity ?? 0, color: (material?.emissive ?? spill!.color).getHexString(), spill: spill?.intensity ?? 0 })), screens: this.displays.map(({ channel, material }) => ({ channel, intensity: material.emissiveIntensity })), spillLights: this.emitters.filter(emitter => emitter.spill).length };
+    return { alarms: this.alarms(), emitters: this.emitters.map(({ asset, role, material, power, spill }) => ({ asset, role, power, intensity: material?.emissiveIntensity ?? 0, color: (material?.emissive ?? spill!.color).getHexString(), spill: spill?.intensity ?? 0 })), screens: this.displays.map(({ channel, material }) => ({ channel, intensity: material.emissiveIntensity })), spillLights: this.emitters.filter(emitter => emitter.spill).length };
   }
 }
