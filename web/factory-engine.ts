@@ -150,6 +150,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   // Glass colliders: the pointer sees through them to grab what is behind.
   const seeThrough = new Set<number>();
+  // Where passages are cut out of a piece's collision, the pointer still cannot see through its shell. The whole shell
+  // is kept as a query-only sensor that collides with nothing, and only the pointer's pick looks at it.
+  const shells: { vertices: Float32Array; triangles: Uint32Array }[] = []; const occluders = new Set<number>();
   // GLTFLoader names a mesh `crane_1` when its scene is also called `crane`, so match names without that suffix.
   // Glass is solid too, unless `glass` is false.
   function stationaryCollision(root: THREE.Object3D, names?: string[], passages = transportPorts.get(root.name) ?? [], glass = false) {
@@ -161,7 +164,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       const indices = geometry.index ? new Uint32Array(geometry.index.array) : Uint32Array.from({ length: positions.count }, (_, i) => i);
       let vertices = new Float32Array(positions.array); let triangles = indices;
       geometry.computeBoundingBox(); const extent = geometry.boundingBox!.expandByScalar(.01);
-      for (const passage of passages.filter(p => p.bounds.intersectsBox(extent))) {
+      const cuts = passages.filter(p => p.bounds.intersectsBox(extent));
+      if (cuts.length && !(o.material as THREE.Material).transparent) shells.push({ vertices, triangles });
+      for (const passage of cuts) {
         const carved: number[] = [];
         for (let i = 0; i < triangles.length; i += 3) {
           const polygon = [0, 1, 2].map(j => v3(vertices[triangles[i + j] * 3], vertices[triangles[i + j] * 3 + 1], vertices[triangles[i + j] * 3 + 2]));
@@ -206,8 +211,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     else if (['crane', 'crane-lift', 'robot-arm-b', 'door-wide-closed'].includes(definition.asset)) { rigs.attach(object); }
     // Conveyors get collision once the belt decks they carry are known, below.
     else if (definition.asset.startsWith('conveyor')) conveyors.push(object);
-    // Floor markings are painted on and have no collision. Pipes are solid, glass included.
-    else if (!definition.asset.startsWith('indicator')) stationaryCollision(object, undefined, undefined, definition.asset.startsWith('pipe'));
+    // Floor markings are painted on and have no collision. Glass is solid, in pipes and machine windows alike.
+    else if (!definition.asset.startsWith('indicator')) stationaryCollision(object, undefined, undefined, true);
   }
   // Clear the initial overlap with the box below before gravity settles the
   // pile. Preserve the authored horizontal position and orientation.
@@ -434,6 +439,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // the landing point. Leaving that half out made crates fall off an invisible edge.
   beltSupport(center(106).add(v3(0, 0, .5)), paths.exit[0], 'exit');
   const railColliders = new Set(conveyors.flatMap(conveyor => stationaryCollision(conveyor, undefined, beltDecks)));
+  for (const { vertices, triangles } of shells.splice(0)) occluders.add(physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles).setSensor(true).setCollisionGroups(interactionGroups(0, 0)), fixed).handle);
   // The pipe's local centerlines follow the supplied straight, 45°, and 90° modules.
   function pipeCenterline(index: number) {
     const asset = layout.objects[index].asset; const points: THREE.Vector3[] = [];
@@ -489,7 +495,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // A lost or swallowed layout prop leaves the simulation until it returns to its authored place.
   function park(item: Cargo, delay: number) {
     if (drag?.item === item) endDrag(); dropFromRigs(item);
-    item.gone = true; item.pop = undefined; item.mesh.visible = false; item.body.setEnabled(false); item.returnAt = simTime + delay;
+    item.gone = true; item.pop = undefined; item.stuck = 0; item.mesh.visible = false; item.body.setEnabled(false); item.returnAt = simTime + delay;
   }
   function returnHome(item: Cargo) {
     // Something may sit in its place by now: it then drops back in from a little higher.
@@ -502,7 +508,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     item.body.setEnabled(true); item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
     item.body.setTranslation(at, true); item.body.setRotation(item.initialRotation, true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     item.mesh.position.copy(at); item.mesh.quaternion.copy(item.initialRotation);
-    item.gone = false; item.returnAt = undefined; item.mesh.visible = true; item.mesh.scale.setScalar(.001); popTo(item, 1, .55); setStage(item, 'free');
+    item.gone = false; item.returnAt = undefined; item.stuck = 0; item.mesh.visible = true; item.mesh.scale.setScalar(.001); popTo(item, 1, .55); setStage(item, 'free');
   }
   // The boxing machine takes in whatever lands on top of it and sends a box out instead.
   const intake = { queue: 0, elapsed: 0 };
@@ -511,10 +517,12 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     popTo(item, 0, .5, () => { intake.queue++; if (item.authored) { item.mesh.scale.setScalar(1); park(item, 7); } else removeCargo(item); }, mouth);
   }
   function release(item: Cargo, stage: Stage) { item.held = false; item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); setStage(item, stage); }
-  // A production box keeps its known height; any other item is measured as it lies, on its side or upright.
+  // A production box keeps its known height; any other item is measured as it lies now, on its side or upright.
+  const measured = new THREE.Box3(), measuredSize = new THREE.Vector3();
+  const restingHalfHeight = (item: Cargo) => item.authored || item.spawned ? measured.setFromObject(item.mesh).getSize(measuredSize).y / 2 : item.halfHeight;
   function grip(item: Cargo) {
-    item.held = true; item.collider.setCollisionGroups(heldGroups); item.body.wakeUp();
-    if (item.authored || item.spawned) item.halfHeight = new THREE.Box3().setFromObject(item.mesh).getSize(new THREE.Vector3()).y / 2;
+    item.held = true; item.stuck = 0; item.collider.setCollisionGroups(heldGroups); item.body.wakeUp();
+    item.halfHeight = restingHalfHeight(item);
   }
   function attract(item: Cargo, goal: THREE.Vector3, velocity: THREE.Vector3, dt: number, strength = 1) {
     const p = item.body.translation(); const current = item.body.linvel();
@@ -545,11 +553,21 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     }
     return found;
   }
+  // Whether the item presses against another one ahead of it, along the way its belt pushes it.
+  function queued(item: Cargo, velocity: THREE.Vector3) {
+    const p = item.body.translation(); let waiting = false;
+    physics.contactPairsWith(item.collider, collider => {
+      const other = cargoByCollider.get(collider.handle); if (waiting || !other || other.gone) return;
+      const q = other.body.translation(); if ((q.x - p.x) * velocity.x + (q.z - p.z) * velocity.z <= 0) return;
+      physics.contactPair(item.collider, collider, manifold => { for (let i = 0; i < manifold.numContacts(); i++) if (manifold.contactDist(i) < .02) waiting = true; });
+    });
+    return waiting;
+  }
   function drive(item: Cargo, velocity: THREE.Vector3, dt: number, powered = false) {
     const normal = deckContact(item)?.normal;
-    // A belt that keeps pushing an item that will not move has jammed on it.
+    // A belt that keeps pushing an item that will not move has jammed on it, unless the item is only waiting behind another.
     const current = item.body.linvel();
-    if (normal && Math.hypot(velocity.x, velocity.z) > .4 && Math.hypot(current.x, current.z) < .08) item.stuck += dt; else item.stuck = Math.max(0, item.stuck - dt);
+    if (normal && Math.hypot(velocity.x, velocity.z) > .4 && Math.hypot(current.x, current.z) < .08 && !queued(item, velocity)) item.stuck += dt; else item.stuck = Math.max(0, item.stuck - dt);
     if (!normal) return;
     item.beltContact = true;
     // Conveyor traction acts along the contacted deck. Its normal reaction,
@@ -596,7 +614,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // The rigs were tuned for a production box. Anything taller or flatter is held and set down by its own height.
   const heightOffset = (item: Cargo) => item.halfHeight - .1925;
   // How far an item is from a pickup point, measured from where a production box's centre would be: the same test the rigs always used for boxes.
-  const fromPickup = (item: Cargo, point: THREE.Vector3) => { const p = item.body.translation(); return Math.hypot(p.x - point.x, p.y - heightOffset(item) - point.y, p.z - point.z); };
+  // A prop is measured as it lies now, since it may have tipped over since it was last held.
+  const fromPickup = (item: Cargo, point: THREE.Vector3) => { const p = item.body.translation(); return Math.hypot(p.x - point.x, p.y - (restingHalfHeight(item) - .1925) - point.y, p.z - point.z); };
   const pickable = (item: Cargo) => !item.held && !item.dragged && !item.gone && item.body.isDynamic();
   // A visitor took the load: the rig lets go and heads home from wherever it is.
   function dropFromRigs(item: Cargo) {
@@ -939,15 +958,21 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   const grabbable = (item: Cargo | undefined): item is Cargo => !!item && !item.gone && !item.pop && item.body.isDynamic() && item.mesh.visible;
   const identity = { x: 0, y: 0, z: 0, w: 1 };
-  // What the pointer is over: the first solid surface along its ray, seen through glass. Small props are hard to
-  // hit exactly, so a thin ball (thicker for a finger) swept along the ray also finds one just beside the pointer.
+  // What the pointer is over: the first surface along its ray that it cannot see through, glass excepted and machine
+  // shells included. Small props are hard to hit exactly, so a thin ball (thicker for a finger) swept along the ray
+  // also finds one just beside the pointer, as long as that one is in view.
   function pick(clientX: number, clientY: number, slack: number): Cargo | 'door' | null {
     const ray = rayAt(clientX, clientY); const solid = (collider: RAPIER.Collider) => !seeThrough.has(collider.handle);
-    const hit = physics.castRay(new RAPIER.Ray(ray.origin, ray.direction), 500, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, solid);
+    const opaque = (collider: RAPIER.Collider) => occluders.has(collider.handle) || (!collider.isSensor() && solid(collider));
+    const hit = physics.castRay(new RAPIER.Ray(ray.origin, ray.direction), 500, true, undefined, undefined, undefined, undefined, opaque);
     const target = (collider: RAPIER.Collider) => { const item = cargoByCollider.get(collider.handle); return grabbable(item) ? item : collider === doorCollider && door.phase === 'closed' ? 'door' as const : null; };
     if (hit) { const found = target(hit.collider); if (found) return found; }
     const near = physics.castShape(ray.origin, identity, ray.direction, new RAPIER.Ball(slack), 0, 500, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, collider => solid(collider) && !!target(collider));
-    return near && (!hit || near.time_of_impact < hit.timeOfImpact + .4) ? target(near.collider) : null;
+    if (!near) return null;
+    // In view where the ball touched it, or at its centre: a ray parallel to the pointer's reaches it before anything else.
+    const centre = new THREE.Vector3().copy(near.collider.translation()); const touch = new THREE.Vector3().copy(near.witness1).lerp(centre, .15);
+    const seen = (point: THREE.Vector3) => physics.castRay(new RAPIER.Ray(point.clone().addScaledVector(ray.direction, -point.clone().sub(ray.origin).dot(ray.direction)), ray.direction), 500, true, undefined, undefined, undefined, undefined, opaque)?.collider.handle === near.collider.handle;
+    return seen(touch) || seen(centre) ? target(near.collider) : null;
   }
   type Drag = { item: Cargo; pointerId: number; x: number; y: number; halfHeight: number; reach: number; probe: RAPIER.Ball; sweep: RAPIER.Cuboid; goal: THREE.Vector3; height: number };
   let drag: Drag | null = null; let doorPress: { pointerId: number; x: number; y: number } | null = null; let pressing = false;
@@ -997,7 +1022,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     landing.position.set(p.x, ground + .015, p.z); landing.scale.setScalar(drag.reach + .06); landing.layers.enable(0);
   }
   function startDrag(item: Cargo, event: PointerEvent) {
-    dropFromRigs(item); setStage(item, 'free'); item.dragged = true; item.collider.setCollisionGroups(solidGroups); item.body.setAngularDamping(5); item.body.wakeUp();
+    dropFromRigs(item); setStage(item, 'free'); item.dragged = true; item.stuck = 0; item.collider.setCollisionGroups(solidGroups); item.body.setAngularDamping(5); item.body.wakeUp();
     const size = new THREE.Box3().setFromObject(item.mesh).getSize(new THREE.Vector3()); const reach = Math.max(size.x, size.z) / 2;
     const probe = new RAPIER.Ball(THREE.MathUtils.clamp(Math.min(size.x, size.z) * .4, .08, .3));
     const sweep = new RAPIER.Cuboid(Math.min(size.x / 2, .5) * .85, size.y / 2 + hoverLift / 2, Math.min(size.z / 2, .5) * .85);
@@ -1198,7 +1223,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       endDrag(); highlight(null); doorPress = null; canvas.style.cursor = '';
       for (const item of [...cargo]) {
         if (!item.authored) { removeCargo(item); continue; }
-        item.held = false; item.gone = false; item.pop = undefined; item.returnAt = undefined; item.body.setEnabled(true); item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); setStage(item, 'free');
+        item.held = false; item.gone = false; item.pop = undefined; item.returnAt = undefined; item.stuck = 0; item.body.setEnabled(true); item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); setStage(item, 'free');
         item.body.setTranslation(item.initial, true); item.body.setRotation(item.initialRotation, true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true); item.mesh.position.copy(item.initial); item.mesh.quaternion.copy(item.initialRotation); item.mesh.scale.setScalar(1); item.mesh.visible = true;
       }
       door.phase = 'closed'; door.open = 0; door.elapsed = 0; door.prop = null; door.launched = false; door.busy = 0; door.blocked = 0; poseDoor(); intake.queue = 0; intake.elapsed = 0; factoryLights.reset();
@@ -1279,7 +1304,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     openDoor: () => { completeIntro(true); return openDoor(); },
     door: () => ({ phase: door.phase, open: door.open, prop: door.prop?.id ?? null, panel: garagePanel.getWorldPosition(new THREE.Vector3()).toArray(), center: garage.localToWorld(v3(0, .8, .4)).toArray() }),
     // Where a prop is, and where on screen to point at it.
-    item(id: string) { const item = cargo.find(c => c.id === id); if (!item) return null; const p = item.body.translation(); return { id, asset: item.asset, kind: item.kind, stage: item.stage, held: item.held, dragged: item.dragged, gone: item.gone, dynamic: item.body.isDynamic(), position: [p.x, p.y, p.z], scale: item.mesh.scale.x, visible: item.mesh.visible, cursor: canvas.style.cursor }; },
+    item(id: string) { const item = cargo.find(c => c.id === id); if (!item) return null; const p = item.body.translation(); return { id, asset: item.asset, kind: item.kind, stage: item.stage, held: item.held, dragged: item.dragged, gone: item.gone, stuck: item.stuck, dynamic: item.body.isDynamic(), position: [p.x, p.y, p.z], scale: item.mesh.scale.x, visible: item.mesh.visible, cursor: canvas.style.cursor }; },
     cursor: () => canvas.style.cursor,
     hover() { hover(); return { cursor: canvas.style.cursor, target: lit === 'door' ? 'door' : lit?.id ?? null }; },
     // Puts any item down at a spot, at rest, as if a visitor had set it there.
