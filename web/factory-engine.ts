@@ -609,7 +609,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const armHome = armPickup.clone().setY(deckCenterY + .1925 + .35);
   const armGripInset = .12; // Reach into the box instead of gripping at its top edge.
   const craneState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'magnetize' | 'carry' | 'return', elapsed: 0, goal: craneHome.clone(), from: craneHome.clone(), velocity: v3(0, 0, 0), angle: 0, fromAngle: 0 };
-  const armState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'carry' | 'return', elapsed: 0, goal: armHome.clone(), from: armHome.clone(), velocity: v3(0, 0, 0), opening: 1 };
+  const armState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'carry' | 'return', elapsed: 0, goal: armHome.clone(), from: armHome.clone(), velocity: v3(0, 0, 0), opening: 1, hold: null as { rotation: THREE.Quaternion; turn: number; turned: number } | null };
   const smooth = THREE.MathUtils.smoothstep;
   // The rigs were tuned for a production box. Anything taller or flatter is held and set down by its own height.
   const heightOffset = (item: Cargo) => item.halfHeight - .1925;
@@ -689,6 +689,16 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     const reach = THREE.MathUtils.lerp(Math.hypot(start.x, start.z), Math.hypot(end.x, end.z), progress);
     goal.set(robotBase.x + Math.cos(angle) * reach, goal.y, robotBase.z + Math.sin(angle) * reach);
   }
+  // The jaws clamp what they carry: it keeps the pose it was gripped in and turns with the arm, spun rather than
+  // set so it stays a physical body. Over the swing the wrist adds the few degrees that set it down square.
+  const turned = new THREE.Quaternion(), turning = new THREE.Quaternion(), up = v3(0, 1, 0);
+  function turnWithArm(item: Cargo, hold: NonNullable<typeof armState.hold>, turn: number, dt: number) {
+    const r = item.body.rotation(); turning.setFromAxisAngle(up, turn).multiply(hold.rotation).multiply(turned.set(r.x, r.y, r.z, r.w).invert());
+    if (turning.w < 0) turning.set(-turning.x, -turning.y, -turning.z, -turning.w);
+    const sine = Math.hypot(turning.x, turning.y, turning.z); const gain = sine > 1e-6 ? 2 * Math.atan2(sine, turning.w) / sine * 12 : 0;
+    const spin = dt > 0 ? (turn - hold.turned) / dt : 0; hold.turned = turn;
+    item.body.setAngvel({ x: turning.x * gain, y: turning.y * gain + spin, z: turning.z * gain }, true);
+  }
   function updateArm(dt: number) {
     armState.elapsed += dt; const previous = armState.goal.clone(); const goal = armState.goal; const t = armState.elapsed;
     if (armState.state === 'idle') {
@@ -703,6 +713,11 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     } else if (armState.state === 'carry') {
       armState.opening = smooth(t, 2.25, 2.4);
       const end = armDrop.clone().setY(deckCenterY + .1925 - armGripInset + 2 * heightOffset(armState.carried!)); const swing = smooth(t, .45, 1.80); armSwing(goal, armState.from, end, swing);
+      if (!armState.hold) {
+        // The base turns from where it gripped to where it sets down; the item turns as far, to the nearest quarter turn.
+        const sweep = Math.atan2(armState.from.z - robotBase.z, armState.from.x - robotBase.x) - Math.atan2(end.z - robotBase.z, end.x - robotBase.x);
+        const r = armState.carried!.body.rotation(); armState.hold = { rotation: new THREE.Quaternion(r.x, r.y, r.z, r.w), turn: Math.round(sweep / (Math.PI / 2)) * Math.PI / 2, turned: 0 };
+      }
       goal.y = t < .45 ? THREE.MathUtils.lerp(armState.from.y, 1.65, smooth(t, 0, .45)) : t < 1.80 ? 1.65 + .1 * Math.sin(swing * Math.PI) : THREE.MathUtils.lerp(1.65, end.y, smooth(t, 1.80, 2.25));
       if (t >= 2.4) { release(armState.carried!, 'launcher'); armState.carried = null; armState.state = 'return'; armState.elapsed = 0; armState.from.copy(goal); robotTransfers++; }
     } else if (armState.state === 'return') {
@@ -714,7 +729,10 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     armState.velocity.copy(goal).sub(previous).divideScalar(dt || 1).clampLength(0, 8);
     for (const finger of fingers) finger.pivot.quaternion.setFromAxisAngle(finger.axis, THREE.MathUtils.lerp(.12, .75, armState.opening));
     poseArm(goal);
-    if (armState.state === 'carry' && armState.carried) attract(armState.carried, goal.clone().add(v3(0, armGripInset - armState.carried.halfHeight, 0)), armState.velocity, dt);
+    if (armState.state === 'carry' && armState.carried && armState.hold) {
+      attract(armState.carried, goal.clone().add(v3(0, armGripInset - armState.carried.halfHeight, 0)), armState.velocity, dt);
+      turnWithArm(armState.carried, armState.hold, armState.hold.turn * smooth(t, .45, 1.80), dt);
+    } else armState.hold = null;
   }
   function updateAliens(dt: number) {
     for (const alien of aliens) {

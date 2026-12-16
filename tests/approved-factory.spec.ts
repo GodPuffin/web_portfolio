@@ -208,7 +208,7 @@ test('physical cargo stays continuous through magnetic pickup, robot cycles, mac
     let minimumBeltSpeed = Infinity, maximumBeltSpeed = 0, magnetRise = 0, pickupY: number | undefined;
     const rampFrames = [0, 0, 0], rampTilt = [0, 0, 0]; let angularIntegrationError = 0, takeoffRotationStep = 0;
     let plateauFrames = 0, plateauGap = 0, unsupportedBeltImpulse = 0;
-    let fingerStep = 0, closedGrips = 0, openReleases = 0;
+    let fingerStep = 0, closedGrips = 0, openReleases = 0; const armTurns: number[] = []; let gripped: number[] | undefined;
     let ropeFinite = true, ropeStrain = 0, ropeSway = 0, ropeSlack = 0, ropeGap = 0, ropeAnchorError = 0, ropeReleaseOffset = 0;
     for (let i = 0; i < frames.length; i++) {
       const frame = frames[i];
@@ -229,6 +229,11 @@ test('physical cargo stays continuous through magnetic pickup, robot cycles, mac
           if (before.phase === 'carry' && frame.arm.phase === 'return' && frame.arm.opening > .999) openReleases++;
         }
         if (before.phase !== frame[rig].phase) transitionStep = Math.max(transitionStep, distance(before.goal, frame[rig].goal));
+      }
+      // The jaws clamp what they carry: from grip to release, a box turns with the arm instead of keeping its heading.
+      if (i && frame.arm.phase === 'carry' && frames[i - 1].arm.phase !== 'carry') gripped = frame.boxes.find((box: any) => box.id === frame.arm.item)?.rotation;
+      if (i && frames[i - 1].arm.phase === 'carry' && frame.arm.phase === 'return' && gripped) {
+        const released = frames[i - 1].boxes.find((box: any) => box.id === frames[i - 1].arm.item); if (released) armTurns.push(rotationStep(gripped, released.rotation)); gripped = undefined;
       }
       for (const box of frame.boxes) {
         dynamic &&= box.dynamic; visible &&= box.visible;
@@ -275,7 +280,7 @@ test('physical cargo stays continuous through magnetic pickup, robot cycles, mac
         previous.set(box.id, box);
       }
     }
-    return { dynamic, visible, integrationError, angularIntegrationError, poseStep, jointStep, fingerStep, closedGrips, openReleases, ropeFinite, ropeStrain, ropeSway, ropeSlack, ropeGap, ropeAnchorError, ropeReleaseOffset, transitionStep, windowFrames, machineFrames, launches, launchVelocityJump, minimumBeltSpeed, maximumBeltSpeed, magnetRise, rampFrames, rampTilt, takeoffRotationStep, plateauFrames, plateauGap, unsupportedBeltImpulse };
+    return { dynamic, visible, integrationError, angularIntegrationError, poseStep, jointStep, fingerStep, closedGrips, openReleases, armTurns, ropeFinite, ropeStrain, ropeSway, ropeSlack, ropeGap, ropeAnchorError, ropeReleaseOffset, transitionStep, windowFrames, machineFrames, launches, launchVelocityJump, minimumBeltSpeed, maximumBeltSpeed, magnetRise, rampFrames, rampTilt, takeoffRotationStep, plateauFrames, plateauGap, unsupportedBeltImpulse };
   });
   await test.info().attach('physics metrics', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
   expect(report.dynamic).toBe(true); expect(report.visible).toBe(true);
@@ -283,6 +288,8 @@ test('physical cargo stays continuous through magnetic pickup, robot cycles, mac
   expect(report.poseStep).toBeLessThan(.10); expect(report.jointStep).toBeLessThan(.12);
   expect(report.fingerStep).toBeGreaterThan(.01); expect(report.fingerStep).toBeLessThan(.12);
   expect(report.closedGrips).toBeGreaterThanOrEqual(5); expect(report.openReleases).toBeGreaterThanOrEqual(5);
+  // The arm swings its load half way round, and the load turns with it.
+  expect(report.armTurns.length).toBeGreaterThanOrEqual(5); expect(Math.min(...report.armTurns)).toBeGreaterThan(3);
   expect(report.ropeFinite).toBe(true); expect(report.ropeStrain).toBeLessThan(.005);
   expect(report.ropeSway).toBeGreaterThan(.03); expect(report.ropeSway).toBeLessThan(.35);
   expect(report.ropeSlack).toBeGreaterThan(.002);
@@ -296,7 +303,9 @@ test('physical cargo stays continuous through magnetic pickup, robot cycles, mac
   expect(report.minimumBeltSpeed).toBeGreaterThan(8.2); expect(report.maximumBeltSpeed).toBeLessThan(10.3);
   expect(report.rampFrames.every(count => count > 15)).toBe(true);
   expect(report.rampTilt.every(angle => angle > .2)).toBe(true);
-  expect(report.angularIntegrationError).toBeLessThan(.025); expect(report.takeoffRotationStep).toBeLessThan(.12);
+  // A box that glances off the end of a ramp can leave it spinning at up to about 8 rad/s, depending on the run.
+  // A pose jump would turn it much further in one frame.
+  expect(report.angularIntegrationError).toBeLessThan(.025); expect(report.takeoffRotationStep).toBeLessThan(.16);
   expect(report.plateauFrames).toBeGreaterThan(100); expect(report.plateauGap).toBeLessThan(.025);
   expect(report.unsupportedBeltImpulse).toBe(0);
 });
