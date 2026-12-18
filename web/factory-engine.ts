@@ -19,9 +19,20 @@ export interface FactoryAPI {
 /** Called with overall startup progress from 0 to 1. */
 export type FactoryProgress = (fraction: number) => void;
 type Stage = 'input' | 'main' | 'left' | 'left_machine' | 'arm_wait' | 'launcher' | 'right' | 'hopper_flight' | 'hopper' | 'outlet' | 'drop' | 'exit' | 'flying' | 'free';
-type Cargo = { id: string; asset: string; mesh: THREE.Group; body: RAPIER.RigidBody; collider: RAPIER.Collider; stage: Stage; held: boolean; age: number; authored: boolean; initial: THREE.Vector3; halfHeight: number; beltContact: boolean; beltImpulse: THREE.Vector3 };
+type Kind = 'box' | 'cone' | 'cog' | 'alien';
+// `dragged`: a visitor holds it. `spawned`: it rolled out of the garage. `gone`: swallowed or lost, hidden until it returns.
+// `pop` scales the visible model in or out, for arrivals and departures; the collider keeps its size.
+// `toward`: a swallowed item also sinks there as it shrinks.
+type Pop = { from: number; to: number; time: number; duration: number; done?: () => void; start?: THREE.Vector3; toward?: THREE.Vector3 };
+type Cargo = { id: string; asset: string; kind: Kind; mesh: THREE.Group; body: RAPIER.RigidBody; collider: RAPIER.Collider; stage: Stage; held: boolean; age: number; authored: boolean; spawned: boolean; dragged: boolean; gone: boolean; pop?: Pop; returnAt?: number; initial: THREE.Vector3; initialRotation: THREE.Quaternion; halfHeight: number; angularDamping: number; beltContact: boolean; beltImpulse: THREE.Vector3; stuck: number };
+const kindOf = (asset: string): Kind => asset.startsWith('box-') ? 'box' : asset.startsWith('cog-') ? 'cog' : asset === 'oopi' ? 'alien' : 'cone';
+// Collision groups: the magnet and gripper jaws pass into the item they carry, and only that item.
+const interactionGroups = (membership: number, filter: number) => ((membership << 16) | filter) >>> 0;
+const GRIPPER = 0x0002;
+const solidGroups = interactionGroups(0xffff, 0xffff), gripperGroups = interactionGroups(GRIPPER, 0xffff), heldGroups = interactionGroups(0xffff, 0xffff & ~GRIPPER);
 type Alien = { mesh: THREE.Group; body: RAPIER.RigidBody; phase: 'tube' | 'fall' | 'boxing' | 'waiting'; progress: number; elapsed: number };
-type FactoryState = () => { boxes: { id: string; x: number; y: number; z: number; dynamic: boolean; stage: Stage }[]; props: { id: string; asset: string; x: number; y: number; z: number; dynamic: boolean }[]; processed: number; time: number; dragging: boolean; robotTransfers: number; craneTransfers: number; boxed: number; sorted: number; left: number; right: number; hopperCaught: number; drops: number; exited: number; aliens: number; craneBase: number[]; craneHead: number; placedObjects: number };
+type DoorPhase = 'closed' | 'opening' | 'open' | 'closing';
+type FactoryState = () => { boxes: { id: string; x: number; y: number; z: number; dynamic: boolean; stage: Stage }[]; props: { id: string; asset: string; x: number; y: number; z: number; dynamic: boolean; stage: Stage; gone: boolean }[]; spawned: { id: string; asset: string; x: number; y: number; z: number; dynamic: boolean; stage: Stage; gone: boolean }[]; door: DoorPhase; alarms: { sorter: boolean; exit: boolean; flagged: number }; intake: number; processed: number; time: number; dragging: boolean; held: string | null; robotTransfers: number; craneTransfers: number; boxed: number; sorted: number; left: number; right: number; hopperCaught: number; drops: number; exited: number; aliens: number; craneBase: number[]; craneHead: number; placedObjects: number };
 const layout = parseLayout(approved);
 const radians = THREE.MathUtils.degToRad;
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -33,7 +44,10 @@ function yieldToPage() {
   if (scheduler?.yield) return scheduler.yield();
   return new Promise<void>(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(); channel.port2.postMessage(null); });
 }
+// What the garage door can roll out, weighted toward boxes.
+const garageProps = ['box-small', 'box-small', 'box-long', 'box-wide', 'box-large', 'cone', 'cone', 'cog-a', 'cog-b', 'cog-e', 'oopi', 'oopi'];
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+const easeInOutCubic = (t: number) => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 const easeOutBack = (t: number, overshoot: number) => 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
 
 export async function createFactory(host: HTMLElement, options: () => FactoryOptions, onProgress: FactoryProgress = () => {}): Promise<FactoryAPI> {
@@ -68,7 +82,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
   const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World; let glass: ReturnType<typeof glassMaterial> | undefined;
   try {
-    await Promise.all([...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi'])].map(async asset => {
+    await Promise.all([...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi', ...garageProps])].map(async asset => {
       const model = (await loader.loadAsync(`/models/${asset}.glb`)).scene;
       model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
         const materials = Array.isArray(o.material) ? o.material : [o.material];
@@ -106,8 +120,12 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       for (let i = 0; i < attribute.count; i++) { p.fromBufferAttribute(attribute, i).applyMatrix4(o.matrixWorld).sub(origin); vertices.push(p.x, p.y, p.z); }
     }); return new Float32Array(vertices);
   }
-  const transportPorts = new Map<string, THREE.Box3[]>();
-  const port = (index: number, min: number[], max: number[]) => transportPorts.set(layout.objects[index].id, [new THREE.Box3(v3(...min as [number, number, number]), v3(...max as [number, number, number]))]);
+  // A passage is a box cut out of a piece's collision. `frame` places the box in the world;
+  // machine ports are axis-aligned, belt decks follow their belt's heading and slope.
+  type Passage = { box: THREE.Box3; frame?: THREE.Matrix4; inverse?: THREE.Matrix4; bounds: THREE.Box3 };
+  const passage = (box: THREE.Box3, frame?: THREE.Matrix4): Passage => ({ box, frame, inverse: frame?.clone().invert(), bounds: frame ? box.clone().applyMatrix4(frame) : box });
+  const transportPorts = new Map<string, Passage[]>();
+  const port = (index: number, min: number[], max: number[]) => transportPorts.set(layout.objects[index].id, [passage(new THREE.Box3(v3(...min as [number, number, number]), v3(...max as [number, number, number])))]);
   port(41, [-6.2, .46, -3.40], [-4.75, 1.08, -2.60]);
   port(55, [2.08, .46, -3.91], [4.56, 1.08, -1.50]);
   port(90, [2.08, .46, 3.60], [2.92, 1.08, 4.85]);
@@ -115,8 +133,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   for (const index of [117, 118, 119]) port(index, [layout.objects[index].position[0] - .8, .46, .59], [layout.objects[index].position[0] + .8, 1.08, 1.41]);
   // Subtract a rectangular conveyor passage from each triangle, preserving the exterior,
   // roof and side walls. The visible asset and its authored transform stay unchanged.
-  function subtractPort(polygon: THREE.Vector3[], box: THREE.Box3) {
-    const outside: THREE.Vector3[][] = []; let inside = polygon;
+  function subtractPort(polygon: THREE.Vector3[], { box, frame, inverse }: Passage) {
+    const outside: THREE.Vector3[][] = []; let inside = inverse ? polygon.map(p => p.clone().applyMatrix4(inverse)) : polygon;
     for (const [axis, edge, sign] of [['x', box.min.x, 1], ['x', box.max.x, -1], ['y', box.min.y, 1], ['y', box.max.y, -1], ['z', box.min.z, 1], ['z', box.max.z, -1]] as const) {
       if (!inside.length) break;
       const keep: THREE.Vector3[] = []; const cut: THREE.Vector3[] = [];
@@ -127,16 +145,28 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       }
       if (cut.length >= 3) outside.push(cut); inside = keep;
     }
-    return outside;
+    // Clip points are shared between neighbouring fragments: transform copies, never a point twice.
+    return frame ? outside.map(fragment => fragment.map(p => p.clone().applyMatrix4(frame))) : outside;
   }
-  function stationaryCollision(root: THREE.Object3D, names?: string[]) {
+  // Glass colliders: the pointer sees through them to grab what is behind.
+  const seeThrough = new Set<number>();
+  // Where passages are cut out of a piece's collision, the pointer still cannot see through its shell. The whole shell
+  // is kept as a query-only sensor that collides with nothing, and only the pointer's pick looks at it.
+  const shells: { vertices: Float32Array; triangles: Uint32Array }[] = []; const occluders = new Set<number>();
+  // GLTFLoader names a mesh `crane_1` when its scene is also called `crane`, so match names without that suffix.
+  // Glass is solid too, unless `glass` is false.
+  function stationaryCollision(root: THREE.Object3D, names?: string[], passages = transportPorts.get(root.name) ?? [], glass = false) {
+    const handles: number[] = [];
     root.updateMatrixWorld(true); root.traverse(o => {
-      if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).transparent) return;
-      if (names && !names.includes(o.name)) return;
+      if (!(o instanceof THREE.Mesh) || (!glass && (o.material as THREE.Material).transparent)) return;
+      if (names && !names.includes(o.name.replace(/_\d+$/, ''))) return;
       const geometry = o.geometry.clone().applyMatrix4(o.matrixWorld); const positions = geometry.getAttribute('position');
       const indices = geometry.index ? new Uint32Array(geometry.index.array) : Uint32Array.from({ length: positions.count }, (_, i) => i);
       let vertices = new Float32Array(positions.array); let triangles = indices;
-      for (const passage of transportPorts.get(root.name) ?? []) {
+      geometry.computeBoundingBox(); const extent = geometry.boundingBox!.expandByScalar(.01);
+      const cuts = passages.filter(p => p.bounds.intersectsBox(extent));
+      if (cuts.length && !(o.material as THREE.Material).transparent) shells.push({ vertices, triangles });
+      for (const passage of cuts) {
         const carved: number[] = [];
         for (let i = 0; i < triangles.length; i += 3) {
           const polygon = [0, 1, 2].map(j => v3(vertices[triangles[i + j] * 3], vertices[triangles[i + j] * 3 + 1], vertices[triangles[i + j] * 3 + 2]));
@@ -144,32 +174,45 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         }
         vertices = new Float32Array(carved); triangles = Uint32Array.from({ length: carved.length / 3 }, (_, i) => i);
       }
-      if (triangles.length) { const collider = physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles).setFriction(.55).setRestitution(.08), fixed); colliderOwners.set(collider.handle, root.name); } geometry.dispose();
+      if (triangles.length) {
+        const collider = physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles).setFriction(.55).setRestitution(.08), fixed); colliderOwners.set(collider.handle, root.name); handles.push(collider.handle);
+        if ((o.material as THREE.Material).transparent) seeThrough.add(collider.handle);
+      } geometry.dispose();
     });
+    return handles;
   }
-  function makeCargo(object: THREE.Object3D, asset: string, id: string, stage: Stage, authored = false) {
+  const cargoByCollider = new Map<number, Cargo>();
+  // `prop`: a loose prop, placed in the layout or rolled out of the garage, rather than a box from the line.
+  function makeCargo(object: THREE.Object3D, asset: string, id: string, stage: Stage, authored = false, prop = authored) {
     object.updateMatrixWorld(true); const bounds = new THREE.Box3().setFromObject(object); const center = bounds.getCenter(new THREE.Vector3()); const size = bounds.getSize(new THREE.Vector3());
     const vertices = meshVertices(object, center); object.removeFromParent(); object.position.sub(center);
     const mesh = new THREE.Group(); mesh.position.copy(center); mesh.add(object); moving.add(mesh);
-    const restingAlien = authored && asset === 'oopi';
+    const restingAlien = prop && asset === 'oopi';
     // The decorative alien's rounded toes need flat soles. The head and body
     // keep their convex collision shape, with a stable support polygon below.
     if (restingAlien) for (let i = 0; i < vertices.length; i += 3) {
       if (vertices[i + 1] < -size.y / 2 + .035) vertices[i + 1] = -size.y / 2;
     }
-    const body = physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(center.x, center.y, center.z).setLinearDamping(.12).setAngularDamping(restingAlien ? 3 : authored ? .7 : 4).setCcdEnabled(true));
+    const angularDamping = restingAlien ? 3 : prop ? .7 : 4;
+    const body = physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(center.x, center.y, center.z).setLinearDamping(.12).setAngularDamping(angularDamping).setCcdEnabled(true));
     const shape = RAPIER.ColliderDesc.convexHull(vertices) ?? RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2);
-    const collider = physics.createCollider(shape.setDensity(.7).setFriction(restingAlien ? 1.1 : .65).setRestitution(restingAlien ? 0 : authored ? .16 : .015).setContactSkin(authored ? 0 : .005), body);
+    const collider = physics.createCollider(shape.setDensity(.7).setFriction(restingAlien ? 1.1 : .65).setRestitution(restingAlien ? 0 : prop ? .16 : .015).setContactSkin(prop ? 0 : .005), body);
     colliderOwners.set(collider.handle, id);
-    const item: Cargo = { id, asset, mesh, body, collider, stage, held: false, age: 0, authored, initial: center.clone(), halfHeight: size.y / 2, beltContact: false, beltImpulse: v3(0, 0, 0) }; cargo.push(item); return item;
+    const item: Cargo = { id, asset, kind: kindOf(asset), mesh, body, collider, stage, held: false, age: 0, authored, spawned: prop && !authored, dragged: false, gone: false, initial: center.clone(), initialRotation: new THREE.Quaternion(), halfHeight: size.y / 2, angularDamping, beltContact: false, beltImpulse: v3(0, 0, 0), stuck: 0 };
+    cargo.push(item); cargoByCollider.set(collider.handle, item); return item;
   }
+  const conveyors: THREE.Object3D[] = [];
   for (const definition of layout.objects) {
     if (!definition.visible) continue;
     const object = models.get(definition.asset)!.clone(true); object.position.fromArray(definition.position); object.rotation.set(...definition.rotation.map(radians) as [number, number, number]); object.scale.fromArray(definition.scale);
     object.name = definition.id; objects.add(object); placed.set(definition.id, object);
     if (loose.test(definition.asset)) makeCargo(object, definition.asset, definition.id, 'free', true);
-    else if (['crane', 'crane-lift', 'robot-arm-b'].includes(definition.asset)) { rigs.attach(object); }
-    else if (!definition.asset.startsWith('pipe') && !definition.asset.startsWith('indicator') && !definition.asset.startsWith('conveyor')) stationaryCollision(object);
+    // Moving pieces stay out of the static batches; their colliders follow them each step.
+    else if (['crane', 'crane-lift', 'robot-arm-b', 'door-wide-closed'].includes(definition.asset)) { rigs.attach(object); }
+    // Conveyors get collision once the belt decks they carry are known, below.
+    else if (definition.asset.startsWith('conveyor')) conveyors.push(object);
+    // Floor markings are painted on and have no collision. Glass is solid, in pipes and machine windows alike.
+    else if (!definition.asset.startsWith('indicator')) stationaryCollision(object, undefined, undefined, true);
   }
   // Clear the initial overlap with the box below before gravity settles the
   // pile. Preserve the authored horizontal position and orientation.
@@ -240,6 +283,108 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     return { pivot, axis: v3(0, 1, 0).cross(direction).normalize() };
   });
   stationaryCollision(crane, ['crane']); stationaryCollision(robot, ['robot-arm-b']);
+  // Moving rig parts carry kinematic hulls that follow their pose every step, so they knock aside whatever they meet.
+  // The magnet and the gripper jaws belong to the gripper group and pass into the item they hold.
+  const rigParts: { object: THREE.Object3D; body: RAPIER.RigidBody }[] = [];
+  const rigPosition = new THREE.Vector3(), rigQuaternion = new THREE.Quaternion(), rigScale = new THREE.Vector3();
+  function rigCollider(mesh: THREE.Mesh, owner: string, gripper = false) {
+    mesh.updateWorldMatrix(true, false); mesh.matrixWorld.decompose(rigPosition, rigQuaternion, rigScale);
+    const body = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(rigPosition.x, rigPosition.y, rigPosition.z).setRotation(rigQuaternion));
+    const positions = mesh.geometry.getAttribute('position'); const vertices = new Float32Array(positions.count * 3);
+    for (let i = 0; i < positions.count; i++) { vertices[i * 3] = positions.getX(i) * rigScale.x; vertices[i * 3 + 1] = positions.getY(i) * rigScale.y; vertices[i * 3 + 2] = positions.getZ(i) * rigScale.z; }
+    const collider = physics.createCollider(RAPIER.ColliderDesc.convexHull(vertices)!.setFriction(.6).setRestitution(.05).setCollisionGroups(gripper ? gripperGroups : solidGroups), body);
+    colliderOwners.set(collider.handle, owner); rigParts.push({ object: mesh, body });
+  }
+  rigCollider(craneArm as THREE.Mesh, crane.name);
+  lift.traverse(o => { if (o instanceof THREE.Mesh && o !== chain) rigCollider(o, lift.name, o === magnet); });
+  robot.traverse(o => { if (o instanceof THREE.Mesh && /^element-/.test(o.name)) rigCollider(o, robot.name, /^element-[ef]/.test(o.name)); });
+  for (const { pivot } of fingers) rigCollider(pivot.children[0] as THREE.Mesh, robot.name, true);
+  function poseRigColliders() {
+    crane.updateMatrixWorld(true); lift.updateMatrixWorld(true); robot.updateMatrixWorld(true);
+    for (const { object, body } of rigParts) { object.matrixWorld.decompose(rigPosition, rigQuaternion, rigScale); body.setNextKinematicTranslation(rigPosition); body.setNextKinematicRotation(rigQuaternion); }
+  }
+  // The garage door at the back rolls up into the wall above it when clicked, lets a random prop out and closes again.
+  // Its panel rises just behind the wall's face, so the wall hides it as it goes.
+  const garage = objectAt(18); let garagePanel!: THREE.Mesh; garage.traverse(o => { if (o instanceof THREE.Mesh) garagePanel = o; });
+  const garageRest = garagePanel.position.clone(); const doorRise = 1.38;
+  const doorBody = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...garagePanel.localToWorld(v3(0, .8, .4)).toArray()));
+  const doorCollider = physics.createCollider(RAPIER.ColliderDesc.cuboid(.9, .8, .03).setTranslation(0, 0, -.03).setFriction(.5), doorBody); colliderOwners.set(doorCollider.handle, garage.name);
+  const door = { phase: 'closed' as DoorPhase, open: 0, elapsed: 0, prop: null as Cargo | null, launched: false, busy: 0, blocked: 0, serial: 0 };
+  // The strip of doorway the panel comes down through.
+  const doorway = { center: garage.localToWorld(v3(0, .8, .39)), half: new RAPIER.Cuboid(.86, .76, .15) };
+  function poseDoor() {
+    garagePanel.position.copy(garageRest); garagePanel.position.y += doorRise * easeInOutCubic(door.open); if (door.open > 0) garagePanel.position.z -= .012;
+    garage.updateMatrixWorld(true); doorBody.setNextKinematicTranslation(garagePanel.localToWorld(v3(0, .8, .4)));
+  }
+  function doorwayItems() {
+    const items: Cargo[] = [];
+    physics.intersectionsWithShape(doorway.center, { x: 0, y: 0, z: 0, w: 1 }, doorway.half, collider => { const item = cargoByCollider.get(collider.handle); if (item && !item.gone && item !== (door.launched ? null : door.prop)) items.push(item); return true; }, RAPIER.QueryFilterFlags.EXCLUDE_FIXED | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
+    return items;
+  }
+  function openDoor() {
+    if (door.phase !== 'closed') return false;
+    door.phase = 'opening'; door.elapsed = 0; door.launched = false; door.prop = garageProp(); return true;
+  }
+  // A random prop waits behind the closed panel, held still until the door is high enough to let it out.
+  function garageProp() {
+    const asset = garageProps[Math.floor(Math.random() * garageProps.length)]; const kind = kindOf(asset);
+    const object = models.get(asset)!.clone(true);
+    if (kind === 'cog') object.rotation.z = Math.PI / 2; // On its edge, to roll out like a wheel.
+    else if (kind === 'cone') object.rotation.set(0, 0, Math.PI / 2); // Tipped over, to roll in an arc.
+    else object.rotation.y = asset === 'box-wide' ? Math.PI / 2 : kind === 'alien' ? Math.PI : (Math.random() - .5) * .3;
+    objects.add(object); object.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(object); const size = bounds.getSize(new THREE.Vector3()); const middle = bounds.getCenter(new THREE.Vector3());
+    const room = Math.max(0, .86 - size.x / 2); const spot = garage.localToWorld(v3((Math.random() * 2 - 1) * room * .6, 0, .4 - .06 - size.z / 2 - .02));
+    object.position.add(v3(spot.x - middle.x, spot.y + .006 + size.y / 2 - middle.y, spot.z - middle.z));
+    const item = makeCargo(object, asset, `garage-${++door.serial}`, 'free', false, true);
+    item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    return item;
+  }
+  function launchGarageProp(item: Cargo) {
+    // Keep the floor tidy: the oldest of many visitors from the garage shrinks away.
+    const others = cargo.filter(c => c.spawned && c !== item && !c.gone);
+    if (others.length >= 6) { const oldest = others.find(c => !c.dragged && !c.held); if (oldest) { oldest.gone = true; popTo(oldest, 0, .4, () => removeCargo(oldest)); } }
+    item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    const speed = item.kind === 'cog' ? 3.2 + Math.random() * .8 : item.kind === 'cone' ? 3.6 + Math.random() * .8 : 4.4 + Math.random() * 1;
+    const drift = (Math.random() - .5) * .5;
+    if (item.kind === 'cog') { item.body.setLinvel({ x: drift * .3, y: 0, z: speed }, true); item.body.setAngvel({ x: speed / .5, y: 0, z: 0 }, true); }
+    else if (item.kind === 'cone') { item.body.setLinvel({ x: drift, y: .8, z: speed }, true); item.body.setAngvel({ x: speed / .14, y: 0, z: 0 }, true); }
+    else { item.body.setLinvel({ x: drift, y: 2.6, z: speed }, true); item.body.setAngvel({ x: 3 + Math.random() * 2, y: (Math.random() - .5) * 2, z: 0 }, true); }
+  }
+  function updateDoor(dt: number) {
+    door.elapsed += dt;
+    if (door.prop && (!cargo.includes(door.prop) || door.prop.gone)) door.prop = null;
+    if (door.phase === 'opening') {
+      door.open = Math.min(1, door.open + dt / 1.25);
+      if (door.prop && !door.launched && door.open > .72) { door.launched = true; launchGarageProp(door.prop); }
+      if (door.open === 1) { door.phase = 'open'; door.elapsed = 0; door.busy = 0; door.blocked = 0; }
+    } else if (door.phase === 'open') {
+      if (door.elapsed > 1.1) {
+        const blockers = doorwayItems(); door.blocked = blockers.length ? door.blocked + dt : 0;
+        if (!blockers.length) { door.phase = 'closing'; door.elapsed = 0; door.prop = null; }
+        // Something keeps sitting under the door: it gets a nudge forward, out of the way. Something wedged there
+        // for good is tidied away, unless a visitor is holding it.
+        else if (door.blocked > 4.5) { for (const item of blockers) if (!item.dragged && !item.held && (item.authored || item.spawned)) { item.gone = true; popTo(item, 0, .35, () => { if (item.authored) { item.mesh.scale.setScalar(1); park(item, 1); } else removeCargo(item); }); } door.blocked = 0; }
+        else if ((door.busy += dt) > 1.5) { for (const { body } of blockers) body.applyImpulse({ x: 0, y: body.mass() * 1.5, z: body.mass() * 3 }, true); door.busy = 0; }
+      }
+    } else if (door.phase === 'closing') {
+      // Like a real garage door, it backs off rather than closing on anything.
+      if (doorwayItems().length) { door.phase = 'opening'; door.elapsed = 0; door.launched = true; }
+      else { door.open = Math.max(0, door.open - dt / 1.4); if (door.open === 0) { door.phase = 'closed'; door.elapsed = 0; } }
+    }
+    poseDoor();
+  }
+  // Behind the walls, where nobody can see or reach it: a thrown prop or one that rolled back into the garage.
+  function outside(p: RAPIER.Vector) { return (p.x > -4.6 && p.z < -7.3) || (p.x <= -4.6 && p.z < -6.1) || (p.x < -8.95 && p.z < 3.9); }
+  function updateStrays() {
+    for (const item of cargo) {
+      if (item.gone || item.dragged || item.held || item.pop || !(item.authored || item.spawned) || !item.body.isDynamic()) continue;
+      if (!outside(item.body.translation())) { item.returnAt = undefined; continue; }
+      // Out of sight for a moment: a layout prop goes home, a garage prop is gone.
+      item.returnAt ??= simTime + 2;
+      if (simTime >= item.returnAt) { item.returnAt = undefined; if (item.authored) park(item, .5); else { item.gone = true; popTo(item, 0, .3, () => removeCargo(item)); } }
+    }
+  }
   const armPickup = center(66); armPickup.x = 6.4; const armDrop = center(79);
   const hopperMouth = point(93, 0, .92, 0); const hopperOutlet = center(98); hopperOutlet.z += .25;
   const inputOutput = center(43); inputOutput.x -= .2;
@@ -258,27 +403,43 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const coveredTurn = new THREE.CatmullRomCurve3([v3(2.5, .78, -1.6), v3(2.5, .78, -2.7), v3(3.1, .78, -3.5), v3(4.45, .78, -3.5)]).getSpacedPoints(24);
   // Extra support stays inside the existing rollers. No new visible layout pieces are introduced.
   const beltSurfaces = new Map<number, THREE.Plane>();
-  function beltSupport(a: THREE.Vector3, b: THREE.Vector3, width = .72) {
+  // The line stage that picks up anything set down on each belt, so a prop dropped on a conveyor rides it like a box.
+  const beltStages = new Map<number, Stage>();
+  // Each belt's deck, cut out of its conveyor's collision: rollers and deck plates sit at or just under the belt,
+  // and touching them would brake the cargo. Rails, fences, frames and legs stay solid.
+  const beltDecks: Passage[] = [];
+  // Each belt's run, for items too wide for the belt that rest on its conveyor's rails instead.
+  const beltRuns: { start: THREE.Vector3; end: THREE.Vector3; normal: THREE.Vector3; stage: Stage }[] = [];
+  // `runOff`: cargo leaves the far end at speed, over the belt's bevelled lip, so the cut runs past it.
+  function beltSupport(a: THREE.Vector3, b: THREE.Vector3, stage: Stage, runOff = false, width = .72) {
     const direction = b.clone().sub(a); const side = v3(-direction.z, 0, direction.x).normalize().multiplyScalar(width / 2);
     const start = a.clone().add(v3(0, -.275, 0)); const end = b.clone().add(v3(0, -.275, 0));
     const vertices = [start.clone().sub(side), start.clone().add(side), end.clone().add(side), end.clone().sub(side)].flatMap(p => p.toArray());
     const collider = physics.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(vertices), new Uint32Array([0, 1, 2, 0, 2, 3]), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES | RAPIER.TriMeshFlags.ORIENTED).setFriction(.03).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0), fixed); colliderOwners.set(collider.handle, `belt ${a.toArray()} -> ${b.toArray()}`);
-    beltSurfaces.set(collider.handle, new THREE.Plane().setFromNormalAndCoplanarPoint(side.clone().cross(direction).normalize(), start));
+    const normal = side.clone().cross(direction).normalize();
+    beltSurfaces.set(collider.handle, new THREE.Plane().setFromNormalAndCoplanarPoint(normal, start)); beltStages.set(collider.handle, stage); beltRuns.push({ start, end, normal, stage });
+    const along = end.clone().sub(start); const length = along.length(); along.normalize();
+    const frame = new THREE.Matrix4().makeBasis(along, normal, along.clone().cross(normal)).setPosition(start);
+    beltDecks.push(passage(new THREE.Box3(v3(-.06, -.035, -.37), v3(length + .06, .75, .37)), frame));
+    // Cargo tumbles as it leaves at speed and can swing below the belt past the end: clear the whole end there.
+    if (runOff) beltDecks.push(passage(new THREE.Box3(v3(length - .15, -.4, -.52), v3(length + .4, .75, .52)), frame));
   }
   for (const key of ['input', 'main', 'left', 'launcher', 'right', 'outlet', 'exit'] as const) {
-    const path = paths[key]; for (let i = 1; i < path.length; i++) beltSupport(path[i - 1], path[i]);
+    const path = paths[key]; for (let i = 1; i < path.length; i++) beltSupport(path[i - 1], path[i], key, i === path.length - 1 && ['launcher', 'right', 'outlet', 'exit'].includes(key));
   }
-  for (let i = 1; i < coveredTurn.length; i++) beltSupport(coveredTurn[i - 1], coveredTurn[i]);
-  beltSupport(center(41), inputOutput);
-  beltSupport(center(41).add(v3(-.7, 0, 0)), center(41));
-  beltSupport(pickup, center(47).add(v3(.5, 0, 0)));
-  beltSupport(center(54).add(v3(-.25, 0, 0)), craneDrop);
-  beltSupport(armDrop.clone().add(v3(-1, 0, 0)), armDrop);
-  beltSupport(armPickup, center(67).add(v3(.25, 0, 0)));
-  beltSupport(v3(2.5, .78, 4), hopperOutlet);
+  for (let i = 1; i < coveredTurn.length; i++) beltSupport(coveredTurn[i - 1], coveredTurn[i], 'left_machine');
+  beltSupport(center(41), inputOutput, 'input');
+  beltSupport(center(41).add(v3(-.7, 0, 0)), center(41), 'input');
+  beltSupport(pickup, center(47).add(v3(.5, 0, 0)), 'input');
+  beltSupport(center(54).add(v3(-.25, 0, 0)), craneDrop, 'main');
+  beltSupport(armDrop.clone().add(v3(-1, 0, 0)), armDrop, 'launcher');
+  beltSupport(armPickup, center(67).add(v3(.25, 0, 0)), 'arm_wait');
+  beltSupport(v3(2.5, .78, 4), hopperOutlet, 'outlet');
   // Both receiving modules are real belt surfaces, including the half behind
   // the landing point. Leaving that half out made crates fall off an invisible edge.
-  beltSupport(center(106).add(v3(0, 0, .5)), paths.exit[0]);
+  beltSupport(center(106).add(v3(0, 0, .5)), paths.exit[0], 'exit');
+  const railColliders = new Set(conveyors.flatMap(conveyor => stationaryCollision(conveyor, undefined, beltDecks)));
+  for (const { vertices, triangles } of shells.splice(0)) occluders.add(physics.createCollider(RAPIER.ColliderDesc.trimesh(vertices, triangles).setSensor(true).setCollisionGroups(interactionGroups(0, 0)), fixed).handle);
   // The pipe's local centerlines follow the supplied straight, 45°, and 90° modules.
   function pipeCenterline(index: number) {
     const asset = layout.objects[index].asset; const points: THREE.Vector3[] = [];
@@ -308,38 +469,113 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   function setStage(item: Cargo, stage: Stage) { item.stage = stage; item.age = 0; }
   function createBox(position = inputOutput, stage: Stage = 'input') {
-    if (cargo.filter(item => !item.authored).length >= 24) {
-      const oldest = cargo.find(item => !item.authored && !item.held && item.stage === 'free'); if (oldest) removeCargo(oldest); else return null;
+    if (cargo.filter(item => !item.authored && !item.spawned).length >= 24) {
+      const oldest = cargo.find(item => !item.authored && !item.spawned && !item.held && !item.dragged && item.stage === 'free'); if (oldest) removeCargo(oldest); else return null;
     }
     const object = models.get('box-small')!.clone(true); object.scale.setScalar(.7); const localCenter = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()); object.position.copy(position).sub(localCenter); objects.add(object);
     return makeCargo(object, 'box-small', `production-${serial++}`, stage);
   }
-  function removeCargo(item: Cargo) { colliderOwners.delete(item.collider.handle); physics.removeRigidBody(item.body); item.mesh.removeFromParent(); cargo.splice(cargo.indexOf(item), 1); }
-  function release(item: Cargo, stage: Stage) { item.held = false; item.collider.setSensor(false); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); setStage(item, stage); }
-  function grip(item: Cargo) { item.held = true; item.body.wakeUp(); }
+  function removeCargo(item: Cargo) {
+    if (drag?.item === item) endDrag(); if (lit === item) highlight(null); dropFromRigs(item);
+    colliderOwners.delete(item.collider.handle); cargoByCollider.delete(item.collider.handle); physics.removeRigidBody(item.body); item.mesh.removeFromParent(); cargo.splice(cargo.indexOf(item), 1);
+  }
+  // Scales the visible model in or out. The collider keeps its size, so arrivals fall and land as usual.
+  function popTo(item: Cargo, to: number, duration: number, done?: () => void, toward?: THREE.Vector3) {
+    item.pop = { from: item.mesh.scale.x, to, time: 0, duration, done, start: toward && new THREE.Vector3().copy(item.body.translation()), toward };
+  }
+  function updatePops(dt: number) {
+    for (const item of cargo.filter(c => c.pop)) {
+      const pop = item.pop!; pop.time += dt; const k = Math.min(1, pop.time / pop.duration);
+      const eased = pop.to > pop.from ? easeOutBack(k, 1.7) : easeInOutCubic(k);
+      item.mesh.scale.setScalar(Math.max(.001, THREE.MathUtils.lerp(pop.from, pop.to, eased)));
+      if (pop.toward && pop.start) item.body.setNextKinematicTranslation(pop.start.clone().lerp(pop.toward, easeInOutCubic(k)));
+      if (k === 1) { item.pop = undefined; pop.done?.(); }
+    }
+  }
+  // A lost or swallowed layout prop leaves the simulation until it returns to its authored place.
+  function park(item: Cargo, delay: number) {
+    if (drag?.item === item) endDrag(); dropFromRigs(item);
+    item.gone = true; item.pop = undefined; item.stuck = 0; item.mesh.visible = false; item.body.setEnabled(false); item.returnAt = simTime + delay;
+  }
+  function returnHome(item: Cargo) {
+    // Something may sit in its place by now: it then drops back in from a little higher.
+    const at = item.initial.clone(); const shape = item.collider.shape;
+    for (let tries = 0; tries < 4; tries++) {
+      let blocked = false;
+      physics.intersectionsWithShape(at, item.initialRotation, shape, () => { blocked = true; return false; }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, item.collider);
+      if (!blocked) break; at.y += .7;
+    }
+    item.body.setEnabled(true); item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    item.body.setTranslation(at, true); item.body.setRotation(item.initialRotation, true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    item.mesh.position.copy(at); item.mesh.quaternion.copy(item.initialRotation);
+    item.gone = false; item.returnAt = undefined; item.stuck = 0; item.mesh.visible = true; item.mesh.scale.setScalar(.001); popTo(item, 1, .55); setStage(item, 'free');
+  }
+  // The boxing machine takes in whatever lands on top of it and sends a box out instead.
+  const intake = { queue: 0, elapsed: 0 };
+  function swallow(item: Cargo, mouth: THREE.Vector3) {
+    dropFromRigs(item); item.gone = true; item.collider.setSensor(true); item.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); setStage(item, 'free');
+    popTo(item, 0, .5, () => { intake.queue++; if (item.authored) { item.mesh.scale.setScalar(1); park(item, 7); } else removeCargo(item); }, mouth);
+  }
+  function release(item: Cargo, stage: Stage) { item.held = false; item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); setStage(item, stage); }
+  // A production box keeps its known height; any other item is measured as it lies now, on its side or upright.
+  const measured = new THREE.Box3(), measuredSize = new THREE.Vector3();
+  const restingHalfHeight = (item: Cargo) => item.authored || item.spawned ? measured.setFromObject(item.mesh).getSize(measuredSize).y / 2 : item.halfHeight;
+  function grip(item: Cargo) {
+    item.held = true; item.stuck = 0; item.collider.setCollisionGroups(heldGroups); item.body.wakeUp();
+    item.halfHeight = restingHalfHeight(item);
+  }
   function attract(item: Cargo, goal: THREE.Vector3, velocity: THREE.Vector3, dt: number, strength = 1) {
     const p = item.body.translation(); const current = item.body.linvel();
     const acceleration = v3((goal.x - p.x) * 160 + (velocity.x - current.x) * 24, (goal.y - p.y) * 160 + (velocity.y - current.y) * 24 + 12, (goal.z - p.z) * 160 + (velocity.z - current.z) * 24).clampLength(0, 110);
     item.body.applyImpulse(acceleration.multiplyScalar(item.body.mass() * dt * strength), true);
   }
-  function drive(item: Cargo, velocity: THREE.Vector3, dt: number, powered = false) {
-    let normal: THREE.Vector3 | undefined; let load = -Infinity;
+  // The belt an item rests on: its deck, or for an item too wide for the deck, the rails of its conveyor.
+  function deckContact(item: Cargo): { normal: THREE.Vector3; stage: Stage } | null {
+    let found: { normal: THREE.Vector3; stage: Stage } | null = null; let load = -Infinity; let onRails = false;
+    const p = new THREE.Vector3().copy(item.body.translation());
     physics.contactPairsWith(item.collider, collider => {
-      const surface = beltSurfaces.get(collider.handle); if (!surface || surface.distanceToPoint(new THREE.Vector3().copy(item.body.translation())) <= 0) return;
+      const surface = beltSurfaces.get(collider.handle);
+      if (!surface) { if (railColliders.has(collider.handle) && !onRails) physics.contactPair(item.collider, collider, manifold => { if (Math.abs(manifold.normal().y) > .6) for (let i = 0; i < manifold.numContacts(); i++) if (manifold.contactDist(i) < .012) onRails = true; }); return; }
+      if (surface.distanceToPoint(p) <= 0) return;
       physics.contactPair(item.collider, collider, manifold => {
         for (let i = 0; i < manifold.numContacts(); i++) if (manifold.contactDist(i) < .012 && manifold.contactImpulse(i) > load) {
-          normal = surface.normal; load = manifold.contactImpulse(i);
+          found = { normal: surface.normal, stage: beltStages.get(collider.handle)! }; load = manifold.contactImpulse(i);
         }
       });
     });
+    if (found || !onRails) return found;
+    // Resting on rails: the run passing closest beneath it.
+    let nearest = .75; const along = new THREE.Vector3(); const closest = new THREE.Vector3();
+    for (const run of beltRuns) {
+      along.subVectors(run.end, run.start); const t = THREE.MathUtils.clamp(along.dot(closest.subVectors(p, run.start)) / along.lengthSq(), 0, 1);
+      closest.copy(run.start).addScaledVector(along, t); const distance = Math.hypot(p.x - closest.x, p.z - closest.z);
+      if (distance < nearest && p.y > closest.y && p.y < closest.y + 1.3) { nearest = distance; found = { normal: run.normal, stage: run.stage }; }
+    }
+    return found;
+  }
+  // Whether the item presses against another one ahead of it, along the way its belt pushes it.
+  function queued(item: Cargo, velocity: THREE.Vector3) {
+    const p = item.body.translation(); let waiting = false;
+    physics.contactPairsWith(item.collider, collider => {
+      const other = cargoByCollider.get(collider.handle); if (waiting || !other || other.gone) return;
+      const q = other.body.translation(); if ((q.x - p.x) * velocity.x + (q.z - p.z) * velocity.z <= 0) return;
+      physics.contactPair(item.collider, collider, manifold => { for (let i = 0; i < manifold.numContacts(); i++) if (manifold.contactDist(i) < .02) waiting = true; });
+    });
+    return waiting;
+  }
+  function drive(item: Cargo, velocity: THREE.Vector3, dt: number, powered = false) {
+    const normal = deckContact(item)?.normal;
+    // A belt that keeps pushing an item that will not move has jammed on it, unless the item is only waiting behind another.
+    const current = item.body.linvel();
+    if (normal && Math.hypot(velocity.x, velocity.z) > .4 && Math.hypot(current.x, current.z) < .08 && !queued(item, velocity)) item.stuck += dt; else item.stuck = Math.max(0, item.stuck - dt);
     if (!normal) return;
     item.beltContact = true;
     // Conveyor traction acts along the contacted deck. Its normal reaction,
     // gravity and collisions determine height and rotation, including landings.
     const target = velocity.clone().projectOnPlane(normal);
     if (target.lengthSq() > .00001) target.setLength(velocity.length());
-    const current = new THREE.Vector3().copy(item.body.linvel()).projectOnPlane(normal);
-    const impulse = target.sub(current).multiplyScalar(Math.min(1, dt * (powered ? 60 : 16))).clampLength(0, dt * (powered ? 120 : 20)).multiplyScalar(item.body.mass());
+    const moving = new THREE.Vector3().copy(current).projectOnPlane(normal);
+    const impulse = target.sub(moving).multiplyScalar(Math.min(1, dt * (powered ? 60 : 16))).clampLength(0, dt * (powered ? 120 : 20)).multiplyScalar(item.body.mass());
     item.body.applyImpulse(impulse, true); item.beltImpulse.add(impulse);
   }
   function guideChute(item: Cargo, velocity: THREE.Vector3, dt: number) {
@@ -372,9 +608,21 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const craneHome = pickup.clone().setY(deckCenterY + .32);
   const armHome = armPickup.clone().setY(deckCenterY + .1925 + .35);
   const armGripInset = .12; // Reach into the box instead of gripping at its top edge.
-  const craneState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'magnetize' | 'carry' | 'return', elapsed: 0, goal: craneHome.clone(), from: craneHome.clone(), velocity: v3(0, 0, 0) };
-  const armState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'carry' | 'return', elapsed: 0, goal: armHome.clone(), from: armHome.clone(), velocity: v3(0, 0, 0), opening: 1 };
+  const craneState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'magnetize' | 'carry' | 'return', elapsed: 0, goal: craneHome.clone(), from: craneHome.clone(), velocity: v3(0, 0, 0), angle: 0, fromAngle: 0 };
+  const armState = { carried: null as Cargo | null, state: 'idle' as 'idle' | 'approach' | 'carry' | 'return', elapsed: 0, goal: armHome.clone(), from: armHome.clone(), velocity: v3(0, 0, 0), opening: 1, hold: null as { rotation: THREE.Quaternion; turn: number; turned: number } | null };
   const smooth = THREE.MathUtils.smoothstep;
+  // The rigs were tuned for a production box. Anything taller or flatter is held and set down by its own height.
+  const heightOffset = (item: Cargo) => item.halfHeight - .1925;
+  // How far an item is from a pickup point, measured from where a production box's centre would be: the same test the rigs always used for boxes.
+  // A prop is measured as it lies now, since it may have tipped over since it was last held.
+  const fromPickup = (item: Cargo, point: THREE.Vector3) => { const p = item.body.translation(); return Math.hypot(p.x - point.x, p.y - (restingHalfHeight(item) - .1925) - point.y, p.z - point.z); };
+  const pickable = (item: Cargo) => !item.held && !item.dragged && !item.gone && item.body.isDynamic();
+  // A visitor took the load: the rig lets go and heads home from wherever it is.
+  function dropFromRigs(item: Cargo) {
+    if (craneState.carried === item) { craneState.carried = null; craneState.state = 'return'; craneState.elapsed = 0; craneState.from.copy(craneState.goal); craneState.fromAngle = craneState.angle; }
+    if (armState.carried === item) { armState.carried = null; armState.state = 'return'; armState.elapsed = 0; armState.from.copy(armState.goal); }
+    if (item.held) release(item, 'free');
+  }
   const magnetLight = new THREE.PointLight(0x9cfff1, 0, 1.5); magnetLight.position.y = -.87; magnet.add(magnetLight);
   function poseCrane(goal: THREE.Vector3, angle: number, dt: number) {
     craneArm.rotation.y = angle;
@@ -404,27 +652,27 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     craneState.elapsed += dt; const previous = craneState.goal.clone(); const goal = craneState.goal; const t = craneState.elapsed; let angle = 0;
     if (craneState.state === 'idle') {
       const occupied = cargo.some(c => c.stage === 'main' && new THREE.Vector3().copy(c.body.translation()).distanceTo(craneDrop) < 1);
-      const item = !occupied && cargo.find(c => c.stage === 'input' && !c.held && new THREE.Vector3().copy(c.body.translation()).distanceTo(pickup) < .24);
+      const item = !occupied && cargo.find(c => c.stage === 'input' && pickable(c) && fromPickup(c, pickup) < .24);
       if (item) { grip(item); craneState.carried = item; craneState.state = 'approach'; craneState.elapsed = 0; craneState.from.copy(goal); }
     } else if (craneState.state === 'approach') {
-      const p = craneState.carried!.body.translation(); goal.copy(craneState.from).lerp(pickup.clone().setY(p.y + .13), smooth(t, 0, .45));
+      const item = craneState.carried!; const p = item.body.translation(); goal.copy(craneState.from).lerp(pickup.clone().setY(p.y + .13 + heightOffset(item)), smooth(t, 0, .45));
       if (t >= .45) { craneState.state = 'magnetize'; craneState.elapsed = 0; }
     } else if (craneState.state === 'magnetize') {
       if (t >= .5) { craneState.state = 'carry'; craneState.elapsed = 0; craneState.from.copy(goal); }
     } else if (craneState.state === 'carry') {
-      const swing = smooth(t, .65, 2.30); angle = -Math.PI / 2 * swing;
-      goal.set(craneBase.x - radius * Math.sin(angle), t < .65 ? THREE.MathUtils.lerp(craneState.from.y, 1.6, smooth(t, 0, .65)) : t < 2.30 ? 1.6 : THREE.MathUtils.lerp(1.6, deckCenterY, smooth(t, 2.30, 2.95)), craneBase.z - radius * Math.cos(angle));
+      const swing = smooth(t, .65, 2.30); angle = -Math.PI / 2 * swing; const set = deckCenterY + 2 * heightOffset(craneState.carried!);
+      goal.set(craneBase.x - radius * Math.sin(angle), t < .65 ? THREE.MathUtils.lerp(craneState.from.y, 1.6, smooth(t, 0, .65)) : t < 2.30 ? 1.6 : THREE.MathUtils.lerp(1.6, set, smooth(t, 2.30, 2.95)), craneBase.z - radius * Math.cos(angle));
     } else if (craneState.state === 'return') {
-      angle = -Math.PI / 2 * (1 - smooth(t, .45, 1.85));
+      angle = craneState.fromAngle * (1 - smooth(t, .45, 1.85));
       goal.set(craneBase.x - radius * Math.sin(angle), t < .45 ? THREE.MathUtils.lerp(craneState.from.y, 1.6, smooth(t, 0, .45)) : t < 1.85 ? 1.6 : THREE.MathUtils.lerp(1.6, craneHome.y, smooth(t, 1.85, 2.35)), craneBase.z - radius * Math.cos(angle));
       if (t >= 2.35) { craneState.state = 'idle'; craneState.elapsed = 0; }
     }
-    craneState.velocity.copy(goal).sub(previous).divideScalar(dt || 1).clampLength(0, 8);
+    craneState.angle = angle; craneState.velocity.copy(goal).sub(previous).divideScalar(dt || 1).clampLength(0, 8);
     const energized = craneState.state === 'magnetize' || craneState.state === 'carry'; magnetLight.intensity = THREE.MathUtils.lerp(magnetLight.intensity, energized ? 2 : 0, Math.min(1, dt * 8));
     poseCrane(goal, angle, dt);
-    if (energized && craneState.carried) attract(craneState.carried, magnetTarget, magnetVelocity, dt, craneState.state === 'magnetize' ? smooth(craneState.elapsed, 0, .22) : 1);
+    if (energized && craneState.carried) attract(craneState.carried, magnetTarget.clone().setY(magnetTarget.y - heightOffset(craneState.carried)), magnetVelocity, dt, craneState.state === 'magnetize' ? smooth(craneState.elapsed, 0, .22) : 1);
     if (craneState.state === 'carry' && t >= 3.10 && Math.hypot(magnetTarget.x - craneDrop.x, magnetTarget.z - craneDrop.z) < .10 && Math.hypot(magnetVelocity.x, magnetVelocity.z) < .45) {
-      release(craneState.carried!, 'main'); craneState.carried = null; craneState.state = 'return'; craneState.elapsed = 0; craneState.from.copy(goal); craneTransfers++;
+      release(craneState.carried!, 'main'); craneState.carried = null; craneState.state = 'return'; craneState.elapsed = 0; craneState.from.copy(goal); craneState.fromAngle = angle; craneTransfers++;
     }
   }
   function poseArm(goal: THREE.Vector3) {
@@ -441,11 +689,21 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     const reach = THREE.MathUtils.lerp(Math.hypot(start.x, start.z), Math.hypot(end.x, end.z), progress);
     goal.set(robotBase.x + Math.cos(angle) * reach, goal.y, robotBase.z + Math.sin(angle) * reach);
   }
+  // The jaws clamp what they carry: it keeps the pose it was gripped in and turns with the arm, spun rather than
+  // set so it stays a physical body. Over the swing the wrist adds the few degrees that set it down square.
+  const turned = new THREE.Quaternion(), turning = new THREE.Quaternion(), up = v3(0, 1, 0);
+  function turnWithArm(item: Cargo, hold: NonNullable<typeof armState.hold>, turn: number, dt: number) {
+    const r = item.body.rotation(); turning.setFromAxisAngle(up, turn).multiply(hold.rotation).multiply(turned.set(r.x, r.y, r.z, r.w).invert());
+    if (turning.w < 0) turning.set(-turning.x, -turning.y, -turning.z, -turning.w);
+    const sine = Math.hypot(turning.x, turning.y, turning.z); const gain = sine > 1e-6 ? 2 * Math.atan2(sine, turning.w) / sine * 12 : 0;
+    const spin = dt > 0 ? (turn - hold.turned) / dt : 0; hold.turned = turn;
+    item.body.setAngvel({ x: turning.x * gain, y: turning.y * gain + spin, z: turning.z * gain }, true);
+  }
   function updateArm(dt: number) {
     armState.elapsed += dt; const previous = armState.goal.clone(); const goal = armState.goal; const t = armState.elapsed;
     if (armState.state === 'idle') {
       armState.opening = 1;
-      const item = cargo.find(c => c.stage === 'arm_wait' && !c.held && new THREE.Vector3().copy(c.body.translation()).distanceTo(armPickup) < .3);
+      const item = cargo.find(c => c.stage === 'arm_wait' && pickable(c) && fromPickup(c, armPickup) < .3);
       if (item) { grip(item); armState.carried = item; armState.state = 'approach'; armState.elapsed = 0; armState.from.copy(goal); }
     } else if (armState.state === 'approach') {
       armState.opening = 1 - smooth(t, .28, .5);
@@ -454,19 +712,27 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       if (t >= .5) { armState.state = 'carry'; armState.elapsed = 0; armState.from.copy(goal); }
     } else if (armState.state === 'carry') {
       armState.opening = smooth(t, 2.25, 2.4);
-      const end = armDrop.clone().setY(deckCenterY + .1925 - armGripInset); const across = smooth(t, .45, 1.80); armSwing(goal, armState.from, end, across);
-      goal.y = t < .45 ? THREE.MathUtils.lerp(armState.from.y, 1.65, smooth(t, 0, .45)) : t < 1.80 ? 1.65 + .1 * Math.sin(across * Math.PI) : THREE.MathUtils.lerp(1.65, end.y, smooth(t, 1.80, 2.25));
+      const end = armDrop.clone().setY(deckCenterY + .1925 - armGripInset + 2 * heightOffset(armState.carried!)); const swing = smooth(t, .45, 1.80); armSwing(goal, armState.from, end, swing);
+      if (!armState.hold) {
+        // The base turns from where it gripped to where it sets down; the item turns as far, to the nearest quarter turn.
+        const sweep = Math.atan2(armState.from.z - robotBase.z, armState.from.x - robotBase.x) - Math.atan2(end.z - robotBase.z, end.x - robotBase.x);
+        const r = armState.carried!.body.rotation(); armState.hold = { rotation: new THREE.Quaternion(r.x, r.y, r.z, r.w), turn: Math.round(sweep / (Math.PI / 2)) * Math.PI / 2, turned: 0 };
+      }
+      goal.y = t < .45 ? THREE.MathUtils.lerp(armState.from.y, 1.65, smooth(t, 0, .45)) : t < 1.80 ? 1.65 + .1 * Math.sin(swing * Math.PI) : THREE.MathUtils.lerp(1.65, end.y, smooth(t, 1.80, 2.25));
       if (t >= 2.4) { release(armState.carried!, 'launcher'); armState.carried = null; armState.state = 'return'; armState.elapsed = 0; armState.from.copy(goal); robotTransfers++; }
     } else if (armState.state === 'return') {
       armState.opening = 1;
-      const across = smooth(t, .35, 1.70); armSwing(goal, armState.from, armHome, across);
+      const swing = smooth(t, .35, 1.70); armSwing(goal, armState.from, armHome, swing);
       goal.y = t < .35 ? THREE.MathUtils.lerp(armState.from.y, 1.65, smooth(t, 0, .35)) : t < 1.70 ? 1.65 : THREE.MathUtils.lerp(1.65, armHome.y, smooth(t, 1.70, 2.05));
       if (t >= 2.05) { armState.state = 'idle'; armState.elapsed = 0; }
     }
     armState.velocity.copy(goal).sub(previous).divideScalar(dt || 1).clampLength(0, 8);
     for (const finger of fingers) finger.pivot.quaternion.setFromAxisAngle(finger.axis, THREE.MathUtils.lerp(.12, .75, armState.opening));
     poseArm(goal);
-    if (armState.state === 'carry' && armState.carried) attract(armState.carried, goal.clone().add(v3(0, armGripInset - armState.carried.halfHeight, 0)), armState.velocity, dt);
+    if (armState.state === 'carry' && armState.carried && armState.hold) {
+      attract(armState.carried, goal.clone().add(v3(0, armGripInset - armState.carried.halfHeight, 0)), armState.velocity, dt);
+      turnWithArm(armState.carried, armState.hold, armState.hold.turn * smooth(t, .45, 1.80), dt);
+    } else armState.hold = null;
   }
   function updateAliens(dt: number) {
     for (const alien of aliens) {
@@ -483,9 +749,24 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       alien.mesh.rotation.y = simTime * .45;
     }
   }
+  // Whatever the boxing machine swallowed leaves it as a box, between the aliens' own.
+  const boxingMouth = point(41, 0, 1.75, 0); const boxingInside = point(41, 0, 1.2, 0);
+  function updateIntake(dt: number) {
+    for (const item of cargo) {
+      if (item.gone || item.held || item.dragged || !item.body.isDynamic()) continue; const p = item.body.translation();
+      if (Math.abs(p.x - boxingMouth.x) < .62 && Math.abs(p.z - boxingMouth.z) < .78 && p.y > boxingMouth.y - .15 && p.y < boxingMouth.y + 1.1) swallow(item, boxingInside);
+    }
+    if (!intake.queue) { intake.elapsed = 0; return; }
+    intake.elapsed += dt; const blocked = cargo.some(c => !c.authored && !c.spawned && new THREE.Vector3().copy(c.body.translation()).distanceTo(inputOutput) < .9);
+    if (intake.elapsed > 1.4 && !blocked && !aliens.some(alien => alien.phase === 'boxing') && createBox(center(41).setY(deckCenterY))) { boxed++; intake.queue--; intake.elapsed = 0; }
+  }
+  // The line stage of the belt an item rests on, if any.
+  const beltUnder = (item: Cargo) => deckContact(item)?.stage;
   function updateCargo(dt: number) {
     for (const item of [...cargo]) {
       item.beltContact = false; item.beltImpulse.set(0, 0, 0);
+      if (item.gone) { if (item.returnAt !== undefined && simTime >= item.returnAt) returnHome(item); continue; }
+      if (item.dragged) continue;
       if (item.held) {
         // Stop the pickup belt while its gripper approaches. Cargo remains
         // physically supported and can move freely once the grip lifts it.
@@ -493,9 +774,14 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         continue;
       }
       item.age += dt; const p = new THREE.Vector3().copy(item.body.translation());
-      if (p.y < -8 || Math.abs(p.x) > 35 || Math.abs(p.z) > 35) {
-        if (item.authored) { item.body.setTranslation(item.initial, true); item.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true); }
-        else removeCargo(item); continue;
+      if (p.y < -8 || Math.abs(p.x) > 35 || Math.abs(p.z) > 35) { if (item.authored) park(item, 1.2); else removeCargo(item); continue; }
+      // A prop jammed on the line (too big for a machine, wedged in a turn) is cleared away and returns home.
+      if (item.stuck > 5 && !item.pop && (item.authored || item.spawned)) { item.stuck = 0; item.gone = true; popTo(item, 0, .45, () => { if (item.authored) { item.mesh.scale.setScalar(1); park(item, 1.5); } else removeCargo(item); }); continue; }
+      // Anything set down on a belt rides it like a box, and anything dropped in the hopper slides down its chute.
+      if ((item.stage === 'free' && item.age > .4) || (item.stage === 'flying' && item.age > 2)) {
+        const stage = beltUnder(item); const velocity = item.body.linvel();
+        if (stage) setStage(item, stage);
+        else if (Math.hypot(p.x - hopperMouth.x, p.z - hopperMouth.z) < .46 && p.y < hopperMouth.y + .34 && p.y > hopperMouth.y - .6 && velocity.y < 0) setStage(item, 'hopper');
       }
       switch (item.stage) {
         case 'input': {
@@ -505,7 +791,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         }
         case 'main': if (follow(item, paths.main, 1, dt)) { const rear = sorted++ % 2 === 0; rear ? left++ : right++; setStage(item, rear ? 'left' : 'right'); } break;
         case 'left':
-          if (p.z < -1.8 && p.z > -2.2 && p.x < 2.85) setStage(item, 'left_machine');
+          if (p.z < -1.8 && p.z > -2.2 && p.x < 2.85 && p.x > 2.15) setStage(item, 'left_machine');
           else if (follow(item, paths.left, 1.25, dt)) setStage(item, 'arm_wait'); break;
         case 'left_machine':
           if (follow(item, coveredTurn, 1.25, dt, false, true)) setStage(item, 'left'); break;
@@ -542,15 +828,16 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   }
   const factoryLights = new FactoryLights(layout.objects, placed, palette!);
   function updateLights(dt: number) {
-    factoryLights.update({ time: simTime, craneBusy: craneState.state !== 'idle', armBusy: armState.state !== 'idle', armPhase: armState.state, gripperOpening: armState.opening, boxing: aliens.some(alien => alien.phase === 'boxing'), boxed, sorted, shipped, robotTransfers, exited, left, right,
-      boxes: cargo.filter(item => !item.authored).map(item => ({ ...item.body.translation(), stage: item.stage })),
+    factoryLights.update({ time: simTime, craneBusy: craneState.state !== 'idle', armBusy: armState.state !== 'idle', armPhase: armState.state, gripperOpening: armState.opening, boxing: aliens.some(alien => alien.phase === 'boxing') || intake.queue > 0, boxed, sorted, shipped, robotTransfers, exited, left, right,
+      // Every item counts: the scanners flag anything on the line that is not a box.
+      boxes: cargo.filter(item => !item.gone).map(item => ({ ...item.body.translation(), id: item.id, kind: item.kind, stage: item.stage })),
     }, dt);
   }
   function step(dt: number) {
-    simTime += dt; updateAliens(dt); updateCrane(dt); updateArm(dt); updateCargo(dt); physics.timestep = dt; physics.step();
+    simTime += dt; updateAliens(dt); updateIntake(dt); updateCrane(dt); updateArm(dt); updateDoor(dt); poseRigColliders(); updateCargo(dt); updateStrays(); updateDrag(dt); updatePops(dt); physics.timestep = dt; physics.step();
     for (const item of cargo) { item.mesh.position.copy(item.body.translation()); item.mesh.quaternion.copy(item.body.rotation()); }
     for (const alien of aliens) alien.mesh.position.copy(alien.body.translation());
-    updateLights(dt);
+    placeLanding(); updateLights(dt);
   }
   report(.72);
   // Batch only fixed geometry. The crane, arm, and every loose prop remain independently movable.
@@ -677,7 +964,128 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     mouse.x = event.clientX; mouse.y = event.clientY; mouse.present = true;
   }
   function pointerLeave(event: PointerEvent) { if (!event.relatedTarget) { tilt.set(0, 0); mouse.present = false; } }
-  function pointerBlur() { tilt.set(0, 0); mouse.present = false; }
+  function pointerBlur() { tilt.set(0, 0); mouse.present = false; endDrag(); }
+  // Grabbing: a prop under the pointer can be picked up, carried over the factory and set down or tossed.
+  // It stays a physical body all the while, pulled toward a point that floats a little above whatever lies
+  // under the pointer, so it knocks into things on the way and lands where the ring below it shows.
+  const interactive = () => !intro && !reduced && !options().paused;
+  const screenRay = new THREE.Raycaster(); const screenNdc = new THREE.Vector2();
+  function rayAt(clientX: number, clientY: number) {
+    const rect = canvas.getBoundingClientRect(); screenNdc.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2);
+    camera.updateMatrixWorld(); screenRay.setFromCamera(screenNdc, camera); return screenRay.ray.clone();
+  }
+  const grabbable = (item: Cargo | undefined): item is Cargo => !!item && !item.gone && !item.pop && item.body.isDynamic() && item.mesh.visible;
+  const identity = { x: 0, y: 0, z: 0, w: 1 };
+  // What the pointer is over: the first surface along its ray that it cannot see through, glass excepted and machine
+  // shells included. Small props are hard to hit exactly, so a thin ball (thicker for a finger) swept along the ray
+  // also finds one just beside the pointer, as long as that one is in view.
+  function pick(clientX: number, clientY: number, slack: number): Cargo | 'door' | null {
+    const ray = rayAt(clientX, clientY); const solid = (collider: RAPIER.Collider) => !seeThrough.has(collider.handle);
+    const opaque = (collider: RAPIER.Collider) => occluders.has(collider.handle) || (!collider.isSensor() && solid(collider));
+    const hit = physics.castRay(new RAPIER.Ray(ray.origin, ray.direction), 500, true, undefined, undefined, undefined, undefined, opaque);
+    const target = (collider: RAPIER.Collider) => { const item = cargoByCollider.get(collider.handle); return grabbable(item) ? item : collider === doorCollider && door.phase === 'closed' ? 'door' as const : null; };
+    if (hit) { const found = target(hit.collider); if (found) return found; }
+    const near = physics.castShape(ray.origin, identity, ray.direction, new RAPIER.Ball(slack), 0, 500, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, undefined, collider => solid(collider) && !!target(collider));
+    if (!near) return null;
+    // In view where the ball touched it, or at its centre: a ray parallel to the pointer's reaches it before anything else.
+    const centre = new THREE.Vector3().copy(near.collider.translation()); const touch = new THREE.Vector3().copy(near.witness1).lerp(centre, .15);
+    const seen = (point: THREE.Vector3) => physics.castRay(new RAPIER.Ray(point.clone().addScaledVector(ray.direction, -point.clone().sub(ray.origin).dot(ray.direction)), ray.direction), 500, true, undefined, undefined, undefined, undefined, opaque)?.collider.handle === near.collider.handle;
+    return seen(touch) || seen(centre) ? target(near.collider) : null;
+  }
+  type Drag = { item: Cargo; pointerId: number; x: number; y: number; halfHeight: number; reach: number; probe: RAPIER.Ball; sweep: RAPIER.Cuboid; goal: THREE.Vector3; height: number };
+  let drag: Drag | null = null; let doorPress: { pointerId: number; x: number; y: number } | null = null; let pressing = false;
+  const hoverLift = .45;
+  // The highest surface under a ball dropped at (x, z) from `top`, ignoring the dragged item and the moving rigs.
+  function groundBelow(x: number, z: number, top: number, probe: RAPIER.Ball, item: Cargo) {
+    const hit = physics.castShape({ x, y: top, z }, identity, { x: 0, y: -1, z: 0 }, probe, 0, top + 1, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, item.body);
+    return hit ? top - hit.time_of_impact - probe.radius : floorY;
+  }
+  // Props stay inside the walls and on the platform.
+  function keepInside(p: THREE.Vector3, reach: number) {
+    const margin = reach + .05;
+    p.x = THREE.MathUtils.clamp(p.x, (p.z < 3.9 ? -8.8 : -10) + margin, 10 - margin);
+    p.z = THREE.MathUtils.clamp(p.z, (p.x < -4.5 ? -4.8 : -6.8) + margin, 10 - margin);
+    return p;
+  }
+  // Where the prop goes: a box of its size, reaching `hoverLift` further down, is swept along the pointer's ray from
+  // the camera and stops at the first thing it meets. The prop floats there, over the floor, a belt or a machine.
+  function aim(state: Drag) {
+    const { origin, direction } = rayAt(state.x, state.y);
+    const hit = physics.castShape(origin, identity, direction, state.sweep, 0, 500, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, state.item.body);
+    const toi = hit ? hit.time_of_impact : (floorY + state.sweep.halfExtents.y - origin.y) / Math.min(direction.y, -.05);
+    const point = origin.clone().addScaledVector(direction, toi); point.y += hoverLift / 2;
+    const inside = keepInside(point.clone(), state.reach);
+    // Held against the walls, it settles at the height of whatever is below it there.
+    if (inside.distanceToSquared(point) > 1e-4) inside.y = groundBelow(inside.x, inside.z, 12, state.probe, state.item) + state.halfHeight + hoverLift;
+    state.goal.copy(inside);
+  }
+  function updateDrag(dt: number) {
+    if (!drag) return;
+    const { item } = drag; drag.height = THREE.MathUtils.lerp(drag.height, drag.goal.y, 1 - Math.exp(-dt * 16));
+    const goal = drag.goal.clone().setY(drag.height); const p = item.body.translation(); const v = item.body.linvel(); const mass = item.body.mass();
+    const pull = v3((goal.x - p.x) * 140 - v.x * 20, (goal.y - p.y) * 140 - v.y * 20 + 12, (goal.z - p.z) * 140 - v.z * 20).clampLength(0, 90);
+    item.body.applyImpulse(pull.multiplyScalar(mass * dt), true);
+    // A gentle torque turns it upright while it hangs from the pointer.
+    const r = item.body.rotation(); const up = v3(0, 1, 0).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)).cross(v3(0, 1, 0)); const w = item.body.angvel();
+    const inertia = item.body.principalInertia(); const scale = (inertia.x + inertia.y + inertia.z) / 3 * dt;
+    item.body.applyTorqueImpulse({ x: (up.x * 30 - w.x * 5) * scale, y: -w.y * 4 * scale, z: (up.z * 30 - w.z * 5) * scale }, true);
+  }
+  // A ring on the surface below the carried prop marks where it will land. It is hidden by its layers, not its
+  // visibility, so the startup shader compile sees its material.
+  const landing = new THREE.Mesh(new THREE.RingGeometry(.78, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5f4c79, transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide }));
+  landing.renderOrder = 2; landing.layers.disableAll(); scene.add(landing);
+  function placeLanding() {
+    if (!drag) { if (landing.layers.mask) { landing.layers.disableAll(); dirty = true; } return; }
+    const p = drag.item.body.translation(); const ground = groundBelow(p.x, p.z, p.y, drag.probe, drag.item);
+    landing.position.set(p.x, ground + .015, p.z); landing.scale.setScalar(drag.reach + .06); landing.layers.enable(0);
+  }
+  function startDrag(item: Cargo, event: PointerEvent) {
+    dropFromRigs(item); setStage(item, 'free'); item.dragged = true; item.stuck = 0; item.collider.setCollisionGroups(solidGroups); item.body.setAngularDamping(5); item.body.wakeUp();
+    const size = new THREE.Box3().setFromObject(item.mesh).getSize(new THREE.Vector3()); const reach = Math.max(size.x, size.z) / 2;
+    const probe = new RAPIER.Ball(THREE.MathUtils.clamp(Math.min(size.x, size.z) * .4, .08, .3));
+    const sweep = new RAPIER.Cuboid(Math.min(size.x / 2, .5) * .85, size.y / 2 + hoverLift / 2, Math.min(size.z / 2, .5) * .85);
+    drag = { item, pointerId: event.pointerId, x: event.clientX, y: event.clientY, halfHeight: size.y / 2, reach, probe, sweep, goal: new THREE.Vector3(), height: item.body.translation().y };
+    aim(drag); highlight(item); canvas.style.cursor = 'grabbing'; dirty = true;
+  }
+  function endDrag() {
+    if (!drag) return; const { item } = drag; drag = null;
+    item.dragged = false; item.body.setAngularDamping(item.angularDamping); setStage(item, 'free');
+    // A flick tosses it, but not out of the building.
+    const v = item.body.linvel(); const fast = Math.hypot(v.x, v.z); const keep = fast > 6 ? 6 / fast : 1;
+    item.body.setLinvel({ x: v.x * keep, y: THREE.MathUtils.clamp(v.y, -6, 4), z: v.z * keep }, true);
+    highlight(null); canvas.style.cursor = ''; placeLanding(); dirty = true;
+  }
+  // The prop under the mouse brightens a touch, along with the closed garage door.
+  const lifted = palette!.clone(); lifted.emissive.set(0xffffff); lifted.emissiveIntensity = .14;
+  let lit: Cargo | 'door' | null = null;
+  function highlight(target: Cargo | 'door' | null) {
+    if (lit === target) return;
+    const paint = (root: THREE.Object3D | undefined, from: THREE.Material, to: THREE.Material) => root?.traverse(o => { if (o instanceof THREE.Mesh && o.material === from) o.material = to; });
+    paint(lit === 'door' ? garage : lit?.mesh, lifted, palette!); lit = target; paint(target === 'door' ? garage : target?.mesh, palette!, lifted); dirty = true;
+  }
+  function hover() {
+    if (drag) return;
+    const rect = mouse.present && interactive() ? canvas.getBoundingClientRect() : null;
+    const over = !!rect && mouse.x >= rect.left && mouse.x <= rect.right && mouse.y >= rect.top && mouse.y <= rect.bottom;
+    const target = over ? pick(mouse.x, mouse.y, .1) : null;
+    highlight(target); const cursor = target === 'door' ? 'pointer' : target ? 'grab' : ''; if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
+  }
+  function pointerDown(event: PointerEvent) {
+    pressing = false; if (drag || !interactive() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    const target = pick(event.clientX, event.clientY, event.pointerType === 'mouse' ? .1 : .3); if (!target) return;
+    pressing = true; event.preventDefault(); try { canvas.setPointerCapture(event.pointerId); } catch { /* A synthetic pointer cannot be captured. */ }
+    if (target === 'door') doorPress = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }; else startDrag(target, event);
+  }
+  function pointerDrag(event: PointerEvent) { if (drag && event.pointerId === drag.pointerId) { drag.x = event.clientX; drag.y = event.clientY; aim(drag); } }
+  function pointerUp(event: PointerEvent) {
+    if (drag && event.pointerId === drag.pointerId) endDrag();
+    if (doorPress && event.pointerId === doorPress.pointerId) { if (Math.hypot(event.clientX - doorPress.x, event.clientY - doorPress.y) < 12 && interactive() && openDoor()) highlight(null); doorPress = null; }
+    pressing = false;
+  }
+  function pointerCancel(event: PointerEvent) { if (drag && event.pointerId === drag.pointerId) endDrag(); if (doorPress?.pointerId === event.pointerId) doorPress = null; pressing = false; }
+  // A touch that lands on a prop or the door holds still to drag or press it, instead of scrolling the page.
+  function touchStart(event: TouchEvent) { if (pressing || drag) event.preventDefault(); }
+  function touchMove(event: TouchEvent) { if (drag) event.preventDefault(); }
   // The light floats over the point under the cursor, found on a plane about knee height to the
   // machines. It keeps `clear` units from the walls, machines, glass tube and crane, rising over
   // them rather than brushing past, since a light that close makes the surface flare.
@@ -731,7 +1139,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     cursorLight.intensity = cursorGlow.peak * cursorGlow.level;
     return cursorGlow.level !== before || (over && cursorLight.position.distanceToSquared(cursorPoint) > 1e-6);
   }
-  function motionChanged() { reduced = motionQuery.matches; if (reduced) { completeIntro(true); tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
+  function motionChanged() { reduced = motionQuery.matches; if (reduced) { endDrag(); highlight(null); canvas.style.cursor = ''; completeIntro(true); tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); } dirty = true; }
   // Where the slab and its shadow reach on screen at any mouse tilt, so the
   // frustum keeps the whole platform, halo included, inside the canvas.
   const platformBounds = (() => {
@@ -760,13 +1168,16 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     camera.left = centre - vertical * aspect / 2; camera.right = centre + vertical * aspect / 2; camera.top = vertical / 2; camera.bottom = -vertical / 2; camera.updateProjectionMatrix(); dirty = true;
   }
   window.addEventListener('pointermove', pointerMove, { passive: true }); window.addEventListener('pointerout', pointerLeave, { passive: true }); window.addEventListener('blur', pointerBlur); motionQuery.addEventListener('change', motionChanged);
+  canvas.addEventListener('pointerdown', pointerDown); canvas.addEventListener('pointermove', pointerDrag, { passive: true }); canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerCancel); canvas.addEventListener('lostpointercapture', pointerCancel);
+  canvas.addEventListener('touchstart', touchStart, { passive: false }); canvas.addEventListener('touchmove', touchMove, { passive: false });
   const observer = new ResizeObserver(resize); observer.observe(host); resize();
   let currentTheme: FactoryOptions['theme'] | undefined;
   function applyTheme(theme: FactoryOptions['theme']) {
     if (currentTheme === theme) return;
     currentTheme = theme; const dark = theme === 'dark';
     palette?.color.set(dark ? 0xb4b4bd : 0xffffff);
-    factoryLights.setTheme(dark, palette!.color);
+    factoryLights.setTheme(dark, palette!.color); lifted.color.copy(palette!.color); lifted.emissiveIntensity = dark ? .16 : .14;
+    (landing.material as THREE.MeshBasicMaterial).color.set(dark ? 0xffe2b8 : 0x5f4c79);
     floorMaterial.color.copy(wallFloorColor).multiply(palette?.color ?? new THREE.Color(0xffffff));
     // Less sky fill and a stronger sun give the machines form and clearer shadows.
     hemisphere.color.set(dark ? 0xd8d6eb : 0xffffff); hemisphere.groundColor.set(dark ? 0x262038 : 0xc3b1d9); hemisphere.intensity = dark ? .8 : 1.25;
@@ -805,6 +1216,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       if (intro.time >= intro.end) completeIntro(); else poseIntro(intro.time);
     }
     const running = !state.paused && !reduced && !developmentPaused && !intro;
+    // The camera drifts with the mouse, so the pointer's ray is found again each frame.
+    if (drag) { if (!interactive()) endDrag(); else aim(drag); }
+    hover();
     if (running) { accumulator += dt * state.speed; let iterations = 0; while (accumulator >= 1 / 60 && iterations++ < 15) { step(1 / 60); accumulator -= 1 / 60; } } else accumulator = 0;
     let cameraChanged = false;
     if (!reduced) {
@@ -815,14 +1229,22 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     if (running || assembling || cameraChanged || lit || dirty) { draw(); dirty = false; }
     if (running) governQuality(dt);
   }
+  const propState = (c: Cargo) => { const p = c.body.translation(); return { id: c.id, asset: c.asset, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic(), stage: c.stage, gone: c.gone }; };
   const getState: FactoryState = () => ({
-    boxes: cargo.filter(c => !c.authored).map(c => { const p = c.body.translation(); return { id: c.id, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic(), stage: c.stage }; }),
-    props: cargo.filter(c => c.authored).map(c => { const p = c.body.translation(); return { id: c.id, asset: c.asset, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic() }; }),
-    processed: shipped, time: simTime, dragging: false, robotTransfers, craneTransfers, boxed, sorted, left, right, hopperCaught, drops, exited, aliens: aliens.filter(a => a.phase === 'tube' || a.phase === 'fall').length, craneBase: [crane.position.x, crane.position.y, crane.position.z, crane.rotation.y], craneHead: craneArm.rotation.y, placedObjects: placed.size,
+    boxes: cargo.filter(c => !c.authored && !c.spawned).map(c => { const p = c.body.translation(); return { id: c.id, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic(), stage: c.stage }; }),
+    props: cargo.filter(c => c.authored).map(propState), spawned: cargo.filter(c => c.spawned).map(propState),
+    door: door.phase, alarms: factoryLights.alarms(), intake: intake.queue,
+    processed: shipped, time: simTime, dragging: !!drag, held: drag?.item.id ?? null, robotTransfers, craneTransfers, boxed, sorted, left, right, hopperCaught, drops, exited, aliens: aliens.filter(a => a.phase === 'tube' || a.phase === 'fall').length, craneBase: [crane.position.x, crane.position.y, crane.position.z, crane.rotation.y], craneHead: craneArm.rotation.y, placedObjects: placed.size,
   });
   function resetFactory() {
       craneState.carried = null; craneState.state = 'idle'; craneState.elapsed = 0; armState.carried = null; armState.state = 'idle'; armState.elapsed = 0; craneState.goal.copy(craneHome); craneState.from.copy(craneHome); armState.goal.copy(armHome); armState.from.copy(armHome); magnetLight.intensity = 0;
-      for (const item of [...cargo]) { if (!item.authored) removeCargo(item); else { release(item, 'free'); item.body.setTranslation(item.initial, true); item.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true); item.mesh.position.copy(item.initial); item.mesh.quaternion.identity(); item.mesh.visible = true; } }
+      endDrag(); highlight(null); doorPress = null; canvas.style.cursor = '';
+      for (const item of [...cargo]) {
+        if (!item.authored) { removeCargo(item); continue; }
+        item.held = false; item.gone = false; item.pop = undefined; item.returnAt = undefined; item.stuck = 0; item.body.setEnabled(true); item.collider.setSensor(false); item.collider.setCollisionGroups(solidGroups); item.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); setStage(item, 'free');
+        item.body.setTranslation(item.initial, true); item.body.setRotation(item.initialRotation, true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true); item.mesh.position.copy(item.initial); item.mesh.quaternion.copy(item.initialRotation); item.mesh.scale.setScalar(1); item.mesh.visible = true;
+      }
+      door.phase = 'closed'; door.open = 0; door.elapsed = 0; door.prop = null; door.launched = false; door.busy = 0; door.blocked = 0; poseDoor(); intake.queue = 0; intake.elapsed = 0; factoryLights.reset();
       simTime = shipped = boxed = craneTransfers = robotTransfers = sorted = left = right = hopperCaught = drops = exited = serial = accumulator = 0;
       for (const [i, alien] of aliens.entries()) { alien.phase = 'tube'; alien.progress = .04 + i * .33; alien.elapsed = 0; alien.mesh.visible = true; alien.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); alien.body.setTranslation(tube.getPointAt(alien.progress), true); alien.body.setNextKinematicTranslation(tube.getPointAt(alien.progress)); alien.mesh.position.copy(alien.body.translation()); }
       tilt.set(0, 0); camera.position.copy(cameraBase); camera.lookAt(target); updateCrane(0); updateArm(0); updateLights(0); dirty = true;
@@ -832,6 +1254,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     dispose() {
       disposed = true; cancelAnimationFrame(animation); observer.disconnect(); intersection.disconnect();
       window.removeEventListener('pointermove', pointerMove); window.removeEventListener('pointerout', pointerLeave); window.removeEventListener('blur', pointerBlur); motionQuery.removeEventListener('change', motionChanged);
+      canvas.removeEventListener('pointerdown', pointerDown); canvas.removeEventListener('pointermove', pointerDrag); canvas.removeEventListener('pointerup', pointerUp); canvas.removeEventListener('pointercancel', pointerCancel); canvas.removeEventListener('lostpointercapture', pointerCancel);
+      canvas.removeEventListener('touchstart', touchStart); canvas.removeEventListener('touchmove', touchMove);
       document.removeEventListener('visibilitychange', visibility); canvas.removeEventListener('webglcontextlost', contextLost); canvas.removeEventListener('webglcontextrestored', contextRestored);
       const geometries = new Set<THREE.BufferGeometry>(); const materials = new Set<THREE.Material>(); const textures = new Set<THREE.Texture>();
       [scene, ...models.values()].forEach(root => root.traverse(o => { if (o instanceof THREE.Mesh) { geometries.add(o.geometry); for (const material of Array.isArray(o.material) ? o.material : [o.material]) { materials.add(material); if (material instanceof THREE.MeshStandardMaterial && material.map) textures.add(material.map); } } }));
@@ -879,6 +1303,32 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     probeCargo(position: [number, number, number], velocity: [number, number, number], rotation: [number, number, number, number], stage: Stage = 'outlet') { completeIntro(true); const item = createBox(v3(...position), stage); if (!item) throw Error('Cargo limit reached'); item.body.setLinvel(v3(...velocity), true); item.body.setRotation({ x: rotation[0], y: rotation[1], z: rotation[2], w: rotation[3] }, true); item.mesh.quaternion.copy(item.body.rotation()); return item.id; },
     trace(seconds: number) { completeIntro(true); const frames = []; for (let i = 0; i < Math.round(seconds * 60); i++) { step(1 / 60); frames.push((window as unknown as { __factory: { motion(): unknown } }).__factory.motion()); } draw(); return frames; },
     contacts(id: string) { const item = cargo.find(c => c.id === id); if (!item) return []; const contacts: unknown[] = []; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { if(manifold.numContacts()) contacts.push({owner: colliderOwners.get(collider.handle), normal: manifold.normal(), count: manifold.numContacts()}); })); return contacts; },
+    // Draws every collider as lines over the scene, for checking collision shapes by eye.
+    colliders(show = true) {
+      scene.getObjectByName('collider-debug')?.removeFromParent();
+      if (show) {
+        const { vertices, colors } = physics.debugRender(); const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3)); geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+        const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: .55 })); lines.name = 'collider-debug'; lines.renderOrder = 10; scene.add(lines);
+      }
+      draw(); return physics.colliders.len();
+    },
+    // How many colliders each layout piece owns, by asset, so a piece without collision stands out.
+    colliderReport() {
+      const counts = new Map<string, number>(); physics.forEachCollider(collider => { const owner = colliderOwners.get(collider.handle); if (owner) counts.set(owner, (counts.get(owner) ?? 0) + 1); });
+      return layout.objects.filter(o => o.visible).map((o, index) => ({ index, asset: o.asset, colliders: counts.get(o.id) ?? 0 }));
+    },
+    // Opens the garage door as a click would; false while it is not closed.
+    openDoor: () => { completeIntro(true); return openDoor(); },
+    door: () => ({ phase: door.phase, open: door.open, prop: door.prop?.id ?? null, panel: garagePanel.getWorldPosition(new THREE.Vector3()).toArray(), center: garage.localToWorld(v3(0, .8, .4)).toArray() }),
+    // Where a prop is, and where on screen to point at it.
+    item(id: string) { const item = cargo.find(c => c.id === id); if (!item) return null; const p = item.body.translation(); return { id, asset: item.asset, kind: item.kind, stage: item.stage, held: item.held, dragged: item.dragged, gone: item.gone, stuck: item.stuck, dynamic: item.body.isDynamic(), position: [p.x, p.y, p.z], scale: item.mesh.scale.x, visible: item.mesh.visible, cursor: canvas.style.cursor }; },
+    cursor: () => canvas.style.cursor,
+    hover() { hover(); return { cursor: canvas.style.cursor, target: lit === 'door' ? 'door' : lit?.id ?? null }; },
+    // Puts any item down at a spot, at rest, as if a visitor had set it there.
+    place(id: string, position: [number, number, number]) { completeIntro(true); const item = cargo.find(c => c.id === id); if (!item || item.gone) return false; if (drag?.item === item) endDrag(); dropFromRigs(item); setStage(item, 'free'); item.body.setTranslation(v3(...position), true); item.body.setLinvel({ x: 0, y: 0, z: 0 }, true); item.body.setAngvel({ x: 0, y: 0, z: 0 }, true); item.mesh.position.copy(item.body.translation()); return true; },
+    landing: () => ({ shown: landing.layers.mask !== 0, position: landing.position.toArray() }),
+    lights: () => factoryLights.inspect(),
     propPose(id: string) { const item = cargo.find(c => c.authored && c.id === id); if (!item) return null; const bounds = new THREE.Box3().setFromObject(item.mesh); return { position: Object.values(item.body.translation()), rotation: Object.values(item.body.rotation()), velocity: Object.values(item.body.linvel()), bottom: bounds.min.y, bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() }, dynamic: item.body.isDynamic() }; },
   };
   }
