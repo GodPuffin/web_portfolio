@@ -115,7 +115,8 @@ export class FactoryLights {
 
   alarms() { const time = this.activity?.time ?? 0; return { sorter: this.alarm.sorter.until > time, exit: this.alarm.exit.until > time, flagged: this.flagged }; }
 
-  update(activity: Activity, dt: number) {
+  /** `screens`: false leaves the screens as they are, for the prewarm, which nobody sees; they catch up on the next update that draws them. */
+  update(activity: Activity, dt: number, screens = true) {
     if (activity.time < this.lastTime) this.reset(); this.lastTime = activity.time;
     this.activity = activity;
     const boxes = activity.boxes.filter(box => box.kind === 'box');
@@ -151,7 +152,7 @@ export class FactoryLights {
         emitter.spill.color.setHex((emitter.role === 'scan-sorter' ? sorterAlarm : exitAlarm) ? 0xff4d3d : 0x7be8e0);
       }
     }
-    for (const display of this.displays) {
+    if (screens) for (const display of this.displays) {
       // Screens redraw twice a second, and four times while an alarm flashes.
       const alarmed = sorterAlarm || exitAlarm;
       const stamp = `${this.dark}:${Math.floor(activity.time * (alarmed ? 4 : 2))}:${sorterAlarm}:${exitAlarm}:${this.flagged}`; if (stamp === display.stamp) continue; display.stamp = stamp;

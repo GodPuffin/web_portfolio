@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-// The physics WebAssembly ships as its own file and is ready once this import resolves.
-import RAPIER from '@dimforge/rapier3d';
+// The physics WebAssembly ships as its own file and is ready once this import resolves. The SIMD build steps the
+// physics faster and needs WebAssembly SIMD: Chrome 91, Firefox 89, Safari 16.4 or later.
+import RAPIER from '@dimforge/rapier3d-simd';
 import approved from './approved-layout.json';
 import { parseLayout } from './layout';
+import { claimFactoryModels, factoryModels, garageProps, modelPath } from './factory-assets';
 import { CraneRope } from './crane-rope';
 import { FactoryLights } from './factory-lights';
 import { FactoryPost, contactShadow, floorTexture, glassMaterial, qualities, tileSlabSides, type Quality } from './factory-look';
@@ -44,8 +46,6 @@ function yieldToPage() {
   if (scheduler?.yield) return scheduler.yield();
   return new Promise<void>(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(); channel.port2.postMessage(null); });
 }
-// What the garage door can roll out, weighted toward boxes.
-const garageProps = ['box-small', 'box-small', 'box-long', 'box-wide', 'box-large', 'cone', 'cone', 'cog-a', 'cog-b', 'cog-e', 'oopi', 'oopi'];
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 const easeInOutCubic = (t: number) => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 const easeOutBack = (t: number, overshoot: number) => 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
@@ -77,22 +77,29 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // In dark mode a small warm light follows the mouse over the factory. It stays in the scene,
   // dark while unused, so the light count every shader was compiled for never changes.
   const cursorLight = new THREE.PointLight(0xffd3a1, 0, 7.5, 1.6); scene.add(cursorLight);
-  const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
-  manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
   const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World; let glass: ReturnType<typeof glassMaterial> | undefined;
+  // The page started these downloads when the factory mounted; each model is parsed as it arrives. Every model
+  // names the same texture atlas: with the cache on, they share one request and one decode of it instead of one each.
+  const downloads = claimFactoryModels(); const steps = factoryModels.length * 2; let settled = 0;
+  const caching = THREE.Cache.enabled; THREE.Cache.enabled = true;
+  const loading = Promise.all(factoryModels.map(async asset => {
+    const buffer = await downloads.get(asset)!; report(.04 + .66 * ++settled / steps);
+    const model = (await loader.parseAsync(buffer, modelPath)).scene; report(.04 + .66 * ++settled / steps);
+    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) {
+        material.roughness = material.transparent ? .12 : .65;
+        if (material.transparent) { glass ??= glassMaterial(material); o.material = glass.material; o.castShadow = false; }
+        else if (material.name === 'colormap') { palette ??= material; o.material = palette; }
+      }
+    }}); models.set(asset, model);
+  })).finally(() => { THREE.Cache.enabled = caching; if (!caching) THREE.Cache.clear(); });
+  loading.catch(() => { /* Reported where it is awaited, below. */ });
+  // The environment map renders while the models are still arriving.
+  const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   try {
-    await Promise.all([...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi', ...garageProps])].map(async asset => {
-      const model = (await loader.loadAsync(`/models/${asset}.glb`)).scene;
-      model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
-        const materials = Array.isArray(o.material) ? o.material : [o.material];
-        for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) {
-          material.roughness = material.transparent ? .12 : .65;
-          if (material.transparent) { glass ??= glassMaterial(material); o.material = glass.material; o.castShadow = false; }
-          else if (material.name === 'colormap') { palette ??= material; o.material = palette; }
-        }
-      }}); models.set(asset, model);
-    })]);
+    await loading;
     if (errors.length) throw Error('A factory asset failed to load.');
     physics = new RAPIER.World({ x: 0, y: -12, z: 0 });
   } catch (error) { renderer.dispose(); canvas.remove(); environment.dispose(); throw error; }
@@ -112,6 +119,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const placed = new Map<string, THREE.Object3D>(); const cargo: Cargo[] = [];
   let serial = 0; let simTime = 0; let shipped = 0; let boxed = 0; let craneTransfers = 0; let robotTransfers = 0; let sorted = 0; let left = 0; let right = 0; let hopperCaught = 0; let drops = 0; let exited = 0;
   let dirty = true; let disposed = false;
+  // Set while the simulation runs ahead before the first frame: work that only changes how things look waits until it ends.
+  let prewarming = false;
   const loose = /^(box-|cog-|cone$|oopi$)/;
   function meshVertices(root: THREE.Object3D, origin = v3(0, 0, 0)) {
     const vertices: number[] = []; root.updateMatrixWorld(true);
@@ -167,10 +176,15 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       const cuts = passages.filter(p => p.bounds.intersectsBox(extent));
       if (cuts.length && !(o.material as THREE.Material).transparent) shells.push({ vertices, triangles });
       for (const passage of cuts) {
-        const carved: number[] = [];
+        const carved: number[] = []; const low = passage.bounds.min.toArray(), high = passage.bounds.max.toArray();
         for (let i = 0; i < triangles.length; i += 3) {
-          const polygon = [0, 1, 2].map(j => v3(vertices[triangles[i + j] * 3], vertices[triangles[i + j] * 3 + 1], vertices[triangles[i + j] * 3 + 2]));
-          for (const remainder of subtractPort(polygon, passage)) for (let j = 1; j < remainder.length - 1; j++) carved.push(...remainder[0].toArray(), ...remainder[j].toArray(), ...remainder[j + 1].toArray());
+          const a = triangles[i] * 3, b = triangles[i + 1] * 3, c = triangles[i + 2] * 3;
+          // A triangle clear of the passage's bounds keeps its vertices as they are; only those near it are clipped.
+          let clear = false;
+          for (let axis = 0; axis < 3 && !clear; axis++) clear = Math.max(vertices[a + axis], vertices[b + axis], vertices[c + axis]) < low[axis] || Math.min(vertices[a + axis], vertices[b + axis], vertices[c + axis]) > high[axis];
+          if (clear) { for (const k of [a, b, c]) carved.push(vertices[k], vertices[k + 1], vertices[k + 2]); continue; }
+          const polygon = [a, b, c].map(k => v3(vertices[k], vertices[k + 1], vertices[k + 2]));
+          for (const remainder of subtractPort(polygon, passage)) for (let j = 1; j < remainder.length - 1; j++) for (const p of [remainder[0], remainder[j], remainder[j + 1]]) carved.push(p.x, p.y, p.z);
         }
         vertices = new Float32Array(carved); triangles = Uint32Array.from({ length: carved.length / 3 }, (_, i) => i);
       }
@@ -624,6 +638,20 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     if (item.held) release(item, 'free');
   }
   const magnetLight = new THREE.PointLight(0x9cfff1, 0, 1.5); magnetLight.position.y = -.87; magnet.add(magnetLight);
+  // The cable's mesh follows the rope. Nothing but its look depends on that, so the prewarm bends it only once, at the end.
+  let cableShape: { points: THREE.Vector3[]; rotations: THREE.Quaternion[] } | null = null;
+  const cablePoint = new THREE.Vector3(), cableNormal = new THREE.Vector3(), cableBlend = new THREE.Vector3();
+  function bendCable() {
+    if (!cableShape) return; const { points, rotations } = cableShape; cableShape = null;
+    for (let i = 0; i < cablePositions.count; i++) {
+      const along = THREE.MathUtils.clamp(-originalCablePositions[i * 3 + 1] / 1.1, 0, 1) * (points.length - 1);
+      const segment = Math.min(points.length - 2, Math.floor(along));
+      cablePoint.set(originalCablePositions[i * 3], 0, originalCablePositions[i * 3 + 2]).applyQuaternion(rotations[segment]).add(cableBlend.lerpVectors(points[segment], points[segment + 1], along - segment));
+      cablePositions.setXYZ(i, cablePoint.x, cablePoint.y, cablePoint.z);
+      cableNormal.fromArray(originalCableNormals, i * 3).applyQuaternion(rotations[segment]); cableNormals.setXYZ(i, cableNormal.x, cableNormal.y, cableNormal.z);
+    }
+    cablePositions.needsUpdate = cableNormals.needsUpdate = true; cable.geometry.computeBoundingSphere();
+  }
   function poseCrane(goal: THREE.Vector3, angle: number, dt: number) {
     craneArm.rotation.y = angle;
     lift.position.set(goal.x, 3.5, goal.z); lift.rotation.y = angle;
@@ -631,16 +659,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     lift.updateMatrixWorld(true);
     rope.step(chain.getWorldPosition(new THREE.Vector3()), length, dt, !!craneState.carried, craneState.state !== 'carry' && craneState.state !== 'return' || craneState.state === 'carry' && craneState.elapsed > 2.3);
     const localPoints = rope.points.map(p => chain.worldToLocal(p.clone()));
-    const down = v3(0, -1, 0); const point = new THREE.Vector3(); const normal = new THREE.Vector3();
+    const down = v3(0, -1, 0);
     const rotations = localPoints.slice(1).map((p, i) => new THREE.Quaternion().setFromUnitVectors(down, p.clone().sub(localPoints[i]).normalize()));
-    for (let i = 0; i < cablePositions.count; i++) {
-      const along = THREE.MathUtils.clamp(-originalCablePositions[i * 3 + 1] / 1.1, 0, 1) * (localPoints.length - 1);
-      const segment = Math.min(localPoints.length - 2, Math.floor(along));
-      point.set(originalCablePositions[i * 3], 0, originalCablePositions[i * 3 + 2]).applyQuaternion(rotations[segment]).add(localPoints[segment].clone().lerp(localPoints[segment + 1], along - segment));
-      cablePositions.setXYZ(i, point.x, point.y, point.z);
-      normal.fromArray(originalCableNormals, i * 3).applyQuaternion(rotations[segment]); cableNormals.setXYZ(i, normal.x, normal.y, normal.z);
-    }
-    cablePositions.needsUpdate = cableNormals.needsUpdate = true; cable.geometry.computeBoundingSphere();
+    cableShape = { points: localPoints, rotations }; if (!prewarming) bendCable();
     magnet.position.copy(lift.worldToLocal(rope.end.clone()));
     const hang = rotations.at(-1)!.clone().slerp(new THREE.Quaternion(), .65);
     if (dt === 0) magnet.quaternion.copy(hang); else magnet.quaternion.slerp(hang, 1 - Math.exp(-dt * 10));
@@ -778,7 +799,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       // A prop jammed on the line (too big for a machine, wedged in a turn) is cleared away and returns home.
       if (item.stuck > 5 && !item.pop && (item.authored || item.spawned)) { item.stuck = 0; item.gone = true; popTo(item, 0, .45, () => { if (item.authored) { item.mesh.scale.setScalar(1); park(item, 1.5); } else removeCargo(item); }); continue; }
       // Anything set down on a belt rides it like a box, and anything dropped in the hopper slides down its chute.
-      if ((item.stage === 'free' && item.age > .4) || (item.stage === 'flying' && item.age > 2)) {
+      // A body at rest is asleep until something touches it, so it has not newly landed anywhere: it is not looked at.
+      if (((item.stage === 'free' && item.age > .4) || (item.stage === 'flying' && item.age > 2)) && !item.body.isSleeping()) {
         const stage = beltUnder(item); const velocity = item.body.linvel();
         if (stage) setStage(item, stage);
         else if (Math.hypot(p.x - hopperMouth.x, p.z - hopperMouth.z) < .46 && p.y < hopperMouth.y + .34 && p.y > hopperMouth.y - .6 && velocity.y < 0) setStage(item, 'hopper');
@@ -831,7 +853,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     factoryLights.update({ time: simTime, craneBusy: craneState.state !== 'idle', armBusy: armState.state !== 'idle', armPhase: armState.state, gripperOpening: armState.opening, boxing: aliens.some(alien => alien.phase === 'boxing') || intake.queue > 0, boxed, sorted, shipped, robotTransfers, exited, left, right,
       // Every item counts: the scanners flag anything on the line that is not a box.
       boxes: cargo.filter(item => !item.gone).map(item => ({ ...item.body.translation(), id: item.id, kind: item.kind, stage: item.stage })),
-    }, dt);
+    }, dt, !prewarming);
   }
   function step(dt: number) {
     simTime += dt; updateAliens(dt); updateIntake(dt); updateCrane(dt); updateArm(dt); updateDoor(dt); poseRigColliders(); updateCargo(dt); updateStrays(); updateDrag(dt); updatePops(dt); physics.timestep = dt; physics.step();
@@ -1271,10 +1293,15 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     // real simulation preserves belt contacts, suspended cargo, and rig poses.
     // The work is split into short chunks so the page stays responsive meanwhile.
     const prewarmFrames = 35 * 60; let chunkStart = performance.now();
-    for (let frame = 0; frame < prewarmFrames; frame++) {
-      step(1 / 60);
-      if (performance.now() - chunkStart > 12) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
-    }
+    prewarming = true;
+    try {
+      for (let frame = 0; frame < prewarmFrames; frame++) {
+        step(1 / 60);
+        if (performance.now() - chunkStart > 12) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
+      }
+    } finally { prewarming = false; }
+    // What the prewarm left for its end: the cable takes the rope's shape, and applying the theme redraws the screens.
+    bendCable();
     batches = planBatches();
     applyTheme(options().theme);
     // Compile shaders off the main thread where supported, then draw once with

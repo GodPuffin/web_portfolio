@@ -22,6 +22,8 @@ export default function Factory({ theme }: { theme: 'light' | 'dark' }) {
       element.style.setProperty('--progress', fraction.toFixed(3));
       element.querySelector('[role=progressbar]')?.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
     };
+    // The models start downloading alongside the engine instead of after it.
+    import('./factory-assets').then(({ downloadFactoryModels }) => downloadFactoryModels()).catch(() => { /* The engine reports it. */ });
     import('./factory-engine').then(({ createFactory }) => createFactory(host.current!, () => optionsRef.current, progress)).then(result => {
       if (cancelled) { result.dispose(); return; }
       api.current = result;
