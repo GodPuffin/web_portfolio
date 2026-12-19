@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import wasm from 'vite-plugin-wasm';
+import { factoryModelsPlugin } from './scripts/factory-models-plugin.ts';
 
 // The share tags in index.html name the production site. A preview deployment on Vercel points its
 // image tags at its own copy instead, so Vercel's preview tools show the card before it reaches
@@ -12,7 +13,7 @@ const shareImageOrigin = {
 };
 
 export default defineConfig({
-  plugins: [react(), wasm(), shareImageOrigin],
+  plugins: [react(), wasm(), shareImageOrigin, factoryModelsPlugin()],
   // The footer shows this as the site's last update, in the visitor's timezone.
   define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   server: { host: '0.0.0.0', port: 5173 },

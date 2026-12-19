@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import RAPIER from '@dimforge/rapier3d-simd';
 import approved from './approved-layout.json';
 import { parseLayout } from './layout';
-import { claimFactoryModels, factoryModels, garageProps, modelPath } from './factory-assets';
+import { atlas, claimFactoryModels, factoryModels, garageProps, modelPath } from './factory-assets';
 import { CraneRope } from './crane-rope';
 import { FactoryLights } from './factory-lights';
 import { FactoryPost, contactShadow, floorTexture, glassMaterial, qualities, tileSlabSides, type Quality } from './factory-look';
@@ -79,13 +79,24 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const cursorLight = new THREE.PointLight(0xffd3a1, 0, 7.5, 1.6); scene.add(cursorLight);
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
   const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World; let glass: ReturnType<typeof glassMaterial> | undefined;
-  // The page started these downloads when the factory mounted; each model is parsed as it arrives. Every model
-  // names the same texture atlas: with the cache on, they share one request and one decode of it instead of one each.
-  const downloads = claimFactoryModels(); const steps = factoryModels.length * 2; let settled = 0;
-  const caching = THREE.Cache.enabled; THREE.Cache.enabled = true;
-  const loading = Promise.all(factoryModels.map(async asset => {
-    const buffer = await downloads.get(asset)!; report(.04 + .66 * ++settled / steps);
-    const model = (await loader.parseAsync(buffer, modelPath)).scene; report(.04 + .66 * ++settled / steps);
+  // The page started downloading the packed models when the factory mounted. Each model is parsed from its own bytes
+  // exactly as if it had been fetched alone. Every model names the same texture atlas, only as its base colour and with
+  // the same sampler: it is read from the pack and decoded once, and all of them share that one texture.
+  const download = claimFactoryModels(); let parsed = 0; let atlasUrl: string | undefined; let atlasTexture: Promise<THREE.Texture> | undefined;
+  download.onProgress = fraction => report(.04 + .56 * fraction); download.onProgress(download.progress);
+  loader.register(parser => ({ name: 'factory-atlas', loadTexture(index: number) {
+    const source: number = parser.json.textures[index].source;
+    return parser.json.images[source].uri === atlas ? atlasTexture ??= parser.loadTextureImage(index, source, parser.textureLoader) : null;
+  } }));
+  const loading = download.files.then(files => {
+    atlasUrl = URL.createObjectURL(new Blob([files.get(atlas)!], { type: 'image/png' }));
+    manager.setURLModifier(url => url === modelPath + atlas ? atlasUrl! : url);
+    return Promise.all(factoryModels.map(async asset => {
+      const bytes = files.get(`${asset}.glb`); if (!bytes) throw Error(`The model pack has no ${asset}.glb.`);
+      const model = (await loader.parseAsync(bytes, modelPath)).scene; report(.6 + .1 * ++parsed / factoryModels.length);
+      return { asset, model };
+    }));
+  }).then(loaded => loaded.forEach(({ asset, model }) => {
     model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
       const materials = Array.isArray(o.material) ? o.material : [o.material];
       for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) {
@@ -94,7 +105,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         else if (material.name === 'colormap') { palette ??= material; o.material = palette; }
       }
     }}); models.set(asset, model);
-  })).finally(() => { THREE.Cache.enabled = caching; if (!caching) THREE.Cache.clear(); });
+  })).finally(() => { manager.setURLModifier(undefined); if (atlasUrl) URL.revokeObjectURL(atlasUrl); });
   loading.catch(() => { /* Reported where it is awaited, below. */ });
   // The environment map renders while the models are still arriving.
   const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
