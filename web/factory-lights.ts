@@ -115,8 +115,9 @@ export class FactoryLights {
 
   alarms() { const time = this.activity?.time ?? 0; return { sorter: this.alarm.sorter.until > time, exit: this.alarm.exit.until > time, flagged: this.flagged }; }
 
-  /** `screens`: false leaves the screens as they are, for the prewarm, which nobody sees; they catch up on the next update that draws them. */
-  update(activity: Activity, dt: number, screens = true) {
+  /** `draw`: false only keeps count of what the scanners saw, for the prewarm, which nobody sees. Lamps and screens catch up
+   *  on the next update that draws them; with `dt` 0 they jump straight to where they should be. */
+  update(activity: Activity, dt: number, draw = true) {
     if (activity.time < this.lastTime) this.reset(); this.lastTime = activity.time;
     this.activity = activity;
     const boxes = activity.boxes.filter(box => box.kind === 'box');
@@ -130,6 +131,7 @@ export class FactoryLights {
       this.seen.set(stranger.id, activity.time); this.alarm[key] = { until: activity.time + 2.4, kind: stranger.kind };
     }
     const sorterAlarm = this.alarm.sorter.until > activity.time, exitAlarm = this.alarm.exit.until > activity.time;
+    if (!draw) return;
     const blink = Math.sin(activity.time * Math.PI * 5) > 0 ? 1 : .1;
     const scanSorter = sorter ? near(sorter.x, sorter.z, .5) : 0;
     const scanExit = exit ? near(exit.x, exit.z, .5) : 0;
@@ -152,7 +154,7 @@ export class FactoryLights {
         emitter.spill.color.setHex((emitter.role === 'scan-sorter' ? sorterAlarm : exitAlarm) ? 0xff4d3d : 0x7be8e0);
       }
     }
-    if (screens) for (const display of this.displays) {
+    for (const display of this.displays) {
       // Screens redraw twice a second, and four times while an alarm flashes.
       const alarmed = sorterAlarm || exitAlarm;
       const stamp = `${this.dark}:${Math.floor(activity.time * (alarmed ? 4 : 2))}:${sorterAlarm}:${exitAlarm}:${this.flagged}`; if (stamp === display.stamp) continue; display.stamp = stamp;
