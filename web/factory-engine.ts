@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-// The physics WebAssembly ships as its own file and is ready once this import resolves.
-import RAPIER from '@dimforge/rapier3d';
+// The physics WebAssembly ships as its own file and is ready once this import resolves. The SIMD build steps the
+// physics faster and needs WebAssembly SIMD: Chrome 91, Firefox 89, Safari 16.4 or later.
+import RAPIER from '@dimforge/rapier3d-simd';
 import approved from './approved-layout.json';
 import { parseLayout } from './layout';
+import { atlas, claimFactoryModels, factoryModels, garageProps, modelPath } from './factory-assets';
 import { CraneRope } from './crane-rope';
 import { FactoryLights } from './factory-lights';
 import { FactoryPost, contactShadow, floorTexture, glassMaterial, qualities, tileSlabSides, type Quality } from './factory-look';
@@ -44,8 +46,6 @@ function yieldToPage() {
   if (scheduler?.yield) return scheduler.yield();
   return new Promise<void>(resolve => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(); channel.port2.postMessage(null); });
 }
-// What the garage door can roll out, weighted toward boxes.
-const garageProps = ['box-small', 'box-small', 'box-long', 'box-wide', 'box-large', 'cone', 'cone', 'cog-a', 'cog-b', 'cog-e', 'oopi', 'oopi'];
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 const easeInOutCubic = (t: number) => t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
 const easeOutBack = (t: number, overshoot: number) => 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
@@ -77,22 +77,40 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // In dark mode a small warm light follows the mouse over the factory. It stays in the scene,
   // dark while unused, so the light count every shader was compiled for never changes.
   const cursorLight = new THREE.PointLight(0xffd3a1, 0, 7.5, 1.6); scene.add(cursorLight);
-  const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   const models = new Map<string, THREE.Object3D>(); const manager = new THREE.LoadingManager(); const errors: string[] = []; manager.onError = url => errors.push(url);
-  manager.onProgress = (_url, loaded, total) => report(.04 + .66 * loaded / Math.max(total, 1));
   const loader = new GLTFLoader(manager); let palette: THREE.MeshStandardMaterial | undefined; let physics: RAPIER.World; let glass: ReturnType<typeof glassMaterial> | undefined;
+  // The page started downloading the packed models when the factory mounted. Each model is parsed from its own bytes
+  // exactly as if it had been fetched alone. Every model names the same texture atlas, only as its base colour and with
+  // the same sampler: it is read from the pack and decoded once, and all of them share that one texture.
+  const download = claimFactoryModels(); let parsed = 0; let atlasUrl: string | undefined; let atlasTexture: Promise<THREE.Texture> | undefined;
+  download.onProgress = fraction => report(.04 + .56 * fraction); download.onProgress(download.progress);
+  loader.register(parser => ({ name: 'factory-atlas', loadTexture(index: number) {
+    const source: number = parser.json.textures[index].source;
+    return parser.json.images[source].uri === atlas ? atlasTexture ??= parser.loadTextureImage(index, source, parser.textureLoader) : null;
+  } }));
+  const loading = download.files.then(files => {
+    atlasUrl = URL.createObjectURL(new Blob([files.get(atlas)!], { type: 'image/png' }));
+    manager.setURLModifier(url => url === modelPath + atlas ? atlasUrl! : url);
+    return Promise.all(factoryModels.map(async asset => {
+      const bytes = files.get(`${asset}.glb`); if (!bytes) throw Error(`The model pack has no ${asset}.glb.`);
+      const model = (await loader.parseAsync(bytes, modelPath)).scene; report(.6 + .1 * ++parsed / factoryModels.length);
+      return { asset, model };
+    }));
+  }).then(loaded => loaded.forEach(({ asset, model }) => {
+    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) {
+        material.roughness = material.transparent ? .12 : .65;
+        if (material.transparent) { glass ??= glassMaterial(material); o.material = glass.material; o.castShadow = false; }
+        else if (material.name === 'colormap') { palette ??= material; o.material = palette; }
+      }
+    }}); models.set(asset, model);
+  })).finally(() => { manager.setURLModifier(undefined); if (atlasUrl) URL.revokeObjectURL(atlasUrl); });
+  loading.catch(() => { /* Reported where it is awaited, below. */ });
+  // The environment map renders while the models are still arriving.
+  const pmrem = new THREE.PMREMGenerator(renderer); const room = new RoomEnvironment(); const environment = pmrem.fromScene(room, .04); scene.environment = environment.texture; scene.environmentIntensity = .4; room.dispose(); pmrem.dispose();
   try {
-    await Promise.all([...[...new Set([...layout.objects.map(o => o.asset), 'box-small', 'oopi', ...garageProps])].map(async asset => {
-      const model = (await loader.loadAsync(`/models/${asset}.glb`)).scene;
-      model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true;
-        const materials = Array.isArray(o.material) ? o.material : [o.material];
-        for (const material of materials) if (material instanceof THREE.MeshStandardMaterial) {
-          material.roughness = material.transparent ? .12 : .65;
-          if (material.transparent) { glass ??= glassMaterial(material); o.material = glass.material; o.castShadow = false; }
-          else if (material.name === 'colormap') { palette ??= material; o.material = palette; }
-        }
-      }}); models.set(asset, model);
-    })]);
+    await loading;
     if (errors.length) throw Error('A factory asset failed to load.');
     physics = new RAPIER.World({ x: 0, y: -12, z: 0 });
   } catch (error) { renderer.dispose(); canvas.remove(); environment.dispose(); throw error; }
@@ -112,6 +130,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const placed = new Map<string, THREE.Object3D>(); const cargo: Cargo[] = [];
   let serial = 0; let simTime = 0; let shipped = 0; let boxed = 0; let craneTransfers = 0; let robotTransfers = 0; let sorted = 0; let left = 0; let right = 0; let hopperCaught = 0; let drops = 0; let exited = 0;
   let dirty = true; let disposed = false;
+  // Set while the simulation runs ahead before the first frame: work that only changes how things look waits until it ends.
+  let prewarming = false;
   const loose = /^(box-|cog-|cone$|oopi$)/;
   function meshVertices(root: THREE.Object3D, origin = v3(0, 0, 0)) {
     const vertices: number[] = []; root.updateMatrixWorld(true);
@@ -167,10 +187,15 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       const cuts = passages.filter(p => p.bounds.intersectsBox(extent));
       if (cuts.length && !(o.material as THREE.Material).transparent) shells.push({ vertices, triangles });
       for (const passage of cuts) {
-        const carved: number[] = [];
+        const carved: number[] = []; const low = passage.bounds.min.toArray(), high = passage.bounds.max.toArray();
         for (let i = 0; i < triangles.length; i += 3) {
-          const polygon = [0, 1, 2].map(j => v3(vertices[triangles[i + j] * 3], vertices[triangles[i + j] * 3 + 1], vertices[triangles[i + j] * 3 + 2]));
-          for (const remainder of subtractPort(polygon, passage)) for (let j = 1; j < remainder.length - 1; j++) carved.push(...remainder[0].toArray(), ...remainder[j].toArray(), ...remainder[j + 1].toArray());
+          const a = triangles[i] * 3, b = triangles[i + 1] * 3, c = triangles[i + 2] * 3;
+          // A triangle clear of the passage's bounds keeps its vertices as they are; only those near it are clipped.
+          let clear = false;
+          for (let axis = 0; axis < 3 && !clear; axis++) clear = Math.max(vertices[a + axis], vertices[b + axis], vertices[c + axis]) < low[axis] || Math.min(vertices[a + axis], vertices[b + axis], vertices[c + axis]) > high[axis];
+          if (clear) { for (const k of [a, b, c]) carved.push(vertices[k], vertices[k + 1], vertices[k + 2]); continue; }
+          const polygon = [a, b, c].map(k => v3(vertices[k], vertices[k + 1], vertices[k + 2]));
+          for (const remainder of subtractPort(polygon, passage)) for (let j = 1; j < remainder.length - 1; j++) for (const p of [remainder[0], remainder[j], remainder[j + 1]]) carved.push(p.x, p.y, p.z);
         }
         vertices = new Float32Array(carved); triangles = Uint32Array.from({ length: carved.length / 3 }, (_, i) => i);
       }
@@ -312,7 +337,10 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   const door = { phase: 'closed' as DoorPhase, open: 0, elapsed: 0, prop: null as Cargo | null, launched: false, busy: 0, blocked: 0, serial: 0 };
   // The strip of doorway the panel comes down through.
   const doorway = { center: garage.localToWorld(v3(0, .8, .39)), half: new RAPIER.Cuboid(.86, .76, .15) };
+  // Only when the door has moved: the assembly intro carries the garage in while the simulation warms up.
+  let doorPosed = door.open;
   function poseDoor() {
+    if (door.open === doorPosed) return; doorPosed = door.open;
     garagePanel.position.copy(garageRest); garagePanel.position.y += doorRise * easeInOutCubic(door.open); if (door.open > 0) garagePanel.position.z -= .012;
     garage.updateMatrixWorld(true); doorBody.setNextKinematicTranslation(garagePanel.localToWorld(v3(0, .8, .4)));
   }
@@ -605,6 +633,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     return runOff ? segment === path.length - 1 && fraction >= 1 : atEnd;
   }
   const deckCenterY = .78 - .275 + .1925 + .005;
+  // Found once, not each time a box is made: the assembly intro may be carrying the machine while the simulation warms up.
+  const boxingDeck = center(41, deckCenterY);
   const craneHome = pickup.clone().setY(deckCenterY + .32);
   const armHome = armPickup.clone().setY(deckCenterY + .1925 + .35);
   const armGripInset = .12; // Reach into the box instead of gripping at its top edge.
@@ -624,6 +654,20 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     if (item.held) release(item, 'free');
   }
   const magnetLight = new THREE.PointLight(0x9cfff1, 0, 1.5); magnetLight.position.y = -.87; magnet.add(magnetLight);
+  // The cable's mesh follows the rope. Nothing but its look depends on that, so the prewarm bends it only once, at the end.
+  let cableShape: { points: THREE.Vector3[]; rotations: THREE.Quaternion[] } | null = null;
+  const cablePoint = new THREE.Vector3(), cableNormal = new THREE.Vector3(), cableBlend = new THREE.Vector3();
+  function bendCable() {
+    if (!cableShape) return; const { points, rotations } = cableShape; cableShape = null;
+    for (let i = 0; i < cablePositions.count; i++) {
+      const along = THREE.MathUtils.clamp(-originalCablePositions[i * 3 + 1] / 1.1, 0, 1) * (points.length - 1);
+      const segment = Math.min(points.length - 2, Math.floor(along));
+      cablePoint.set(originalCablePositions[i * 3], 0, originalCablePositions[i * 3 + 2]).applyQuaternion(rotations[segment]).add(cableBlend.lerpVectors(points[segment], points[segment + 1], along - segment));
+      cablePositions.setXYZ(i, cablePoint.x, cablePoint.y, cablePoint.z);
+      cableNormal.fromArray(originalCableNormals, i * 3).applyQuaternion(rotations[segment]); cableNormals.setXYZ(i, cableNormal.x, cableNormal.y, cableNormal.z);
+    }
+    cablePositions.needsUpdate = cableNormals.needsUpdate = true; cable.geometry.computeBoundingSphere();
+  }
   function poseCrane(goal: THREE.Vector3, angle: number, dt: number) {
     craneArm.rotation.y = angle;
     lift.position.set(goal.x, 3.5, goal.z); lift.rotation.y = angle;
@@ -631,16 +675,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     lift.updateMatrixWorld(true);
     rope.step(chain.getWorldPosition(new THREE.Vector3()), length, dt, !!craneState.carried, craneState.state !== 'carry' && craneState.state !== 'return' || craneState.state === 'carry' && craneState.elapsed > 2.3);
     const localPoints = rope.points.map(p => chain.worldToLocal(p.clone()));
-    const down = v3(0, -1, 0); const point = new THREE.Vector3(); const normal = new THREE.Vector3();
+    const down = v3(0, -1, 0);
     const rotations = localPoints.slice(1).map((p, i) => new THREE.Quaternion().setFromUnitVectors(down, p.clone().sub(localPoints[i]).normalize()));
-    for (let i = 0; i < cablePositions.count; i++) {
-      const along = THREE.MathUtils.clamp(-originalCablePositions[i * 3 + 1] / 1.1, 0, 1) * (localPoints.length - 1);
-      const segment = Math.min(localPoints.length - 2, Math.floor(along));
-      point.set(originalCablePositions[i * 3], 0, originalCablePositions[i * 3 + 2]).applyQuaternion(rotations[segment]).add(localPoints[segment].clone().lerp(localPoints[segment + 1], along - segment));
-      cablePositions.setXYZ(i, point.x, point.y, point.z);
-      normal.fromArray(originalCableNormals, i * 3).applyQuaternion(rotations[segment]); cableNormals.setXYZ(i, normal.x, normal.y, normal.z);
-    }
-    cablePositions.needsUpdate = cableNormals.needsUpdate = true; cable.geometry.computeBoundingSphere();
+    cableShape = { points: localPoints, rotations }; if (!prewarming) bendCable();
     magnet.position.copy(lift.worldToLocal(rope.end.clone()));
     const hang = rotations.at(-1)!.clone().slerp(new THREE.Quaternion(), .65);
     if (dt === 0) magnet.quaternion.copy(hang); else magnet.quaternion.slerp(hang, 1 - Math.exp(-dt * 10));
@@ -744,7 +781,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
         if (alien.body.translation().y < 1.70) { alien.phase = 'boxing'; alien.elapsed = 0; alien.mesh.visible = false; alien.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true); }
       } else if (alien.phase === 'boxing') {
         const blocked = cargo.some(c => !c.authored && new THREE.Vector3().copy(c.body.translation()).distanceTo(inputOutput) < .9);
-        if (alien.elapsed > .8 && !blocked && createBox(center(41).setY(deckCenterY))) { boxed++; alien.phase = 'waiting'; alien.elapsed = 0; }
+        if (alien.elapsed > .8 && !blocked && createBox(boxingDeck)) { boxed++; alien.phase = 'waiting'; alien.elapsed = 0; }
       } else if (alien.elapsed > 6) { alien.phase = 'tube'; alien.progress = 0; alien.elapsed = 0; alien.mesh.visible = true; alien.body.setNextKinematicTranslation(tube.getPointAt(0)); }
       alien.mesh.rotation.y = simTime * .45;
     }
@@ -758,7 +795,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     }
     if (!intake.queue) { intake.elapsed = 0; return; }
     intake.elapsed += dt; const blocked = cargo.some(c => !c.authored && !c.spawned && new THREE.Vector3().copy(c.body.translation()).distanceTo(inputOutput) < .9);
-    if (intake.elapsed > 1.4 && !blocked && !aliens.some(alien => alien.phase === 'boxing') && createBox(center(41).setY(deckCenterY))) { boxed++; intake.queue--; intake.elapsed = 0; }
+    if (intake.elapsed > 1.4 && !blocked && !aliens.some(alien => alien.phase === 'boxing') && createBox(boxingDeck)) { boxed++; intake.queue--; intake.elapsed = 0; }
   }
   // The line stage of the belt an item rests on, if any.
   const beltUnder = (item: Cargo) => deckContact(item)?.stage;
@@ -778,7 +815,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       // A prop jammed on the line (too big for a machine, wedged in a turn) is cleared away and returns home.
       if (item.stuck > 5 && !item.pop && (item.authored || item.spawned)) { item.stuck = 0; item.gone = true; popTo(item, 0, .45, () => { if (item.authored) { item.mesh.scale.setScalar(1); park(item, 1.5); } else removeCargo(item); }); continue; }
       // Anything set down on a belt rides it like a box, and anything dropped in the hopper slides down its chute.
-      if ((item.stage === 'free' && item.age > .4) || (item.stage === 'flying' && item.age > 2)) {
+      // A body at rest is asleep until something touches it, so it has not newly landed anywhere: it is not looked at.
+      if (((item.stage === 'free' && item.age > .4) || (item.stage === 'flying' && item.age > 2)) && !item.body.isSleeping()) {
         const stage = beltUnder(item); const velocity = item.body.linvel();
         if (stage) setStage(item, stage);
         else if (Math.hypot(p.x - hopperMouth.x, p.z - hopperMouth.z) < .46 && p.y < hopperMouth.y + .34 && p.y > hopperMouth.y - .6 && velocity.y < 0) setStage(item, 'hopper');
@@ -831,7 +869,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     factoryLights.update({ time: simTime, craneBusy: craneState.state !== 'idle', armBusy: armState.state !== 'idle', armPhase: armState.state, gripperOpening: armState.opening, boxing: aliens.some(alien => alien.phase === 'boxing') || intake.queue > 0, boxed, sorted, shipped, robotTransfers, exited, left, right,
       // Every item counts: the scanners flag anything on the line that is not a box.
       boxes: cargo.filter(item => !item.gone).map(item => ({ ...item.body.translation(), id: item.id, kind: item.kind, stage: item.stage })),
-    }, dt);
+    }, dt, !prewarming);
   }
   function step(dt: number) {
     simTime += dt; updateAliens(dt); updateIntake(dt); updateCrane(dt); updateArm(dt); updateDoor(dt); poseRigColliders(); updateCargo(dt); updateStrays(); updateDrag(dt); updatePops(dt); physics.timestep = dt; physics.step();
@@ -839,6 +877,25 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     for (const alien of aliens) alien.mesh.position.copy(alien.body.translation());
     placeLanding(); updateLights(dt);
   }
+  // The factory is shown already running: the real simulation runs this long first, which keeps belt contacts, suspended
+  // cargo and rig poses true. By 26 s the line has settled into its loop, with boxes on the input belt, both branches and
+  // the exit line, and the crane and arm have each made a transfer.
+  const prewarmFrames = 26 * 60; let prewarmLeft = prewarmFrames;
+  /** Runs the prewarm for about `budget` milliseconds, then hands back. */
+  function prewarmFor(budget: number) {
+    if (!prewarmLeft) return;
+    // A light on a waiting rig keeps the value the simulation gives it; it is dark only on screen.
+    const waiting = intro?.pieces.filter(piece => piece.delay === Infinity).flatMap(piece => piece.lights) ?? [];
+    for (const entry of waiting) entry.light.intensity = entry.intensity;
+    const until = performance.now() + budget; prewarming = true;
+    try { do step(1 / 60); while (--prewarmLeft && performance.now() < until); } finally { prewarming = false; }
+    for (const entry of waiting) { entry.intensity = entry.light.intensity; entry.light.intensity = 0; }
+    if (prewarmLeft) return;
+    // What the prewarm left for its end: the cable takes the rope's shape, and the lamps and screens catch up.
+    bendCable(); updateLights(0); dirty = true;
+    joinIntro();
+  }
+  const finishPrewarm = () => prewarmFor(Infinity);
   report(.72);
   // Batch only fixed geometry. The crane, arm, and every loose prop remain independently movable.
   // The merge is planned while loading, with every piece in place. The assembly intro moves each
@@ -871,6 +928,9 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // Assembly intro: the floor rises, then each piece drops in from the back of
   // the room toward the viewer. Structures land first, then machines, fixtures
   // and finally the cargo. The simulation holds still until everything lands.
+  // It plays while the prewarm finishes. Meanwhile what the prewarm moves waits out of sight: the crane, lift and arm
+  // keep their place in the intro without landing, and everything loose stays hidden. They join the intro once the
+  // prewarm is done, from wherever it left them (joinIntro).
   // A piece hides by clearing its meshes' layers, not their visibility. Layers are not inherited,
   // so a light inside a piece (the magnet's, a scanner's) stays in the scene and only dims. The
   // light count every lit shader was compiled for never changes, so nothing compiles mid-intro.
@@ -890,36 +950,67 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     { offset: .3, duration: .46, drop: 1.5, overshoot: 1.9 }, // loose props, cargo, aliens
   ];
   const cameraIntro = { theta: 0, phi: 0, zoom: 1 };
-  let intro: { time: number; playing: boolean; end: number; floorY: number; pieces: IntroPiece[] } | null = null;
+  // `end` is Infinity until the waiting pieces have joined; `landed` is when the rest are down, and `settle` the
+  // usual length, which the camera keeps to whenever they join.
+  type IntroDepth = { near: number; far: number };
+  let intro: { time: number; playing: boolean; end: number; landed: number; settle: number; floorY: number; pieces: IntroPiece[]; depth: IntroDepth } | null = null;
   function introTier(asset: string) {
     if (/^(structure-|door|catwalk)/.test(asset)) return 0;
     if (/^(conveyor|machine|scanner|hopper|pipe|crane|robot)/.test(asset)) return 1;
     if (/^(screen|lever|warning|indicator|button)/.test(asset)) return 2;
     return 3;
   }
-  function prepareIntro() {
+  // When each piece lands: by tier, then from the back of the room to the front. The first call measures the room's depth
+  // for later ones; `first` keeps a later call's pieces from repeating the jitter of earlier ones.
+  function introPieces(list: THREE.Object3D[], first = 0, room?: IntroDepth) {
     const assets = new Map(layout.objects.map(definition => [definition.id, definition.asset]));
     const carried = new Map(cargo.map(item => [item.mesh as THREE.Object3D, item]));
     const view = v3(cameraBase.x - target.x, 0, cameraBase.z - target.z).normalize();
     scene.updateMatrixWorld(true);
-    const entries = [...objects.children, ...rigs.children, ...moving.children].filter(object => object !== floor && object !== lift).flatMap(object => {
+    const entries = list.filter(object => object !== lift).flatMap(object => {
       const bounds = new THREE.Box3().setFromObject(object); if (bounds.isEmpty()) return [];
       const item = carried.get(object); const asset = assets.get(object.name) ?? item?.asset ?? 'oopi';
       const pivot = bounds.getCenter(new THREE.Vector3()); pivot.y = bounds.min.y;
       // Production cargo and the tube's aliens follow the props, after their belts and pipes.
       return [{ object, tier: introTier(asset), late: !item?.authored && !assets.has(object.name), pivot, depth: pivot.x * view.x + pivot.z * view.z }];
     });
-    const nearest = Math.max(...entries.map(entry => entry.depth)); const farthest = Math.min(...entries.map(entry => entry.depth));
-    const pieces = entries.map(({ object, tier, late, pivot, depth }, index): IntroPiece => {
-      const timing = introTiming[tier]; const wave = (depth - farthest) / Math.max(nearest - farthest, 1e-3);
-      const jitter = ((Math.sin(index * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1;
+    const depth = room ?? { near: Math.max(...entries.map(entry => entry.depth)), far: Math.min(...entries.map(entry => entry.depth)) };
+    const pieces = entries.map(({ object, tier, late, pivot, depth: at }, index): IntroPiece => {
+      const timing = introTiming[tier]; const wave = THREE.MathUtils.clamp((at - depth.far) / Math.max(depth.near - depth.far, 1e-3), 0, 1);
+      const jitter = ((Math.sin((first + index) * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1;
       return { object, position: object.position.clone(), scale: object.scale.clone(), pivot, ...introParts(object), delay: .24 + timing.offset + wave * .8 + jitter * .06 + (late ? .06 : 0), duration: timing.duration, drop: timing.drop, overshoot: timing.overshoot };
     });
     // The lift hangs from the crane's arm: it shares the crane's pivot and timing.
     const cranePiece = pieces.find(piece => piece.object === crane);
     if (cranePiece) pieces.push({ ...cranePiece, object: lift, position: lift.position.clone(), scale: lift.scale.clone(), ...introParts(lift) });
-    intro = { time: 0, playing: false, end: Math.max(...pieces.map(piece => piece.delay + piece.duration)), floorY: floor.position.y, pieces };
+    return { pieces, depth };
+  }
+  const warmedRigs: THREE.Object3D[] = [crane, lift, robot];
+  function prepareIntro() {
+    const { pieces, depth } = introPieces([...objects.children, ...rigs.children, ...moving.children].filter(object => object !== floor));
+    const settle = Math.max(...pieces.map(piece => piece.delay + piece.duration)); const waiting = prewarmLeft > 0;
+    const kept = waiting ? pieces.filter(piece => piece.object.parent !== moving) : pieces;
+    if (waiting) { moving.visible = false; for (const piece of kept) if (warmedRigs.includes(piece.object)) piece.delay = Infinity; }
+    const landed = Math.max(...kept.filter(piece => piece.delay !== Infinity).map(piece => piece.delay + piece.duration));
+    intro = { time: 0, playing: false, end: waiting ? Infinity : settle, landed, settle, floorY: floor.position.y, pieces: kept, depth };
     poseIntro(0); camera.position.copy(cameraIdeal()); camera.lookAt(target);
+  }
+  // The prewarm is done: the rigs and everything loose join the intro where it left them, on their usual schedule if
+  // there is still time for it, or else squeezed into a shorter one starting now, in the same order.
+  function joinIntro() {
+    if (!intro) return;
+    const waiting = intro.pieces.filter(piece => piece.delay === Infinity);
+    for (const piece of waiting) { for (const part of piece.parts) part.object.layers.mask = part.mask; for (const { light, intensity } of piece.lights) light.intensity = intensity; }
+    moving.visible = true;
+    const { pieces } = introPieces([...waiting.map(piece => piece.object), ...moving.children], intro.pieces.length, intro.depth);
+    if (pieces.length) {
+      const first = Math.min(...pieces.map(piece => piece.delay)); const last = Math.max(...pieces.map(piece => piece.delay));
+      const start = Math.max(first, intro.time + .05); const squeeze = last > first ? THREE.MathUtils.clamp((last - start) / (last - first), .4, 1) : 1;
+      for (const piece of pieces) piece.delay = start + (piece.delay - first) * squeeze;
+    }
+    intro.pieces = intro.pieces.filter(piece => piece.delay !== Infinity).concat(pieces);
+    intro.end = Math.max(intro.landed, ...pieces.map(piece => piece.delay + piece.duration));
+    poseIntro(intro.time);
   }
   function poseIntro(time: number) {
     if (!intro) return;
@@ -936,12 +1027,12 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
       piece.object.position.copy(piece.position).sub(piece.pivot).multiplyScalar(grow).add(piece.pivot);
       piece.object.position.y += piece.drop * (1 - easeOutCubic(progress));
     }
-    const settle = 1 - (1 - THREE.MathUtils.clamp(time / intro.end, 0, 1)) ** 4;
+    const settle = 1 - (1 - THREE.MathUtils.clamp(time / intro.settle, 0, 1)) ** 4;
     cameraIntro.theta = -.26 * (1 - settle); cameraIntro.phi = -.05 * (1 - settle); cameraIntro.zoom = .9 + .1 * settle;
     if (camera.zoom !== cameraIntro.zoom) { camera.zoom = cameraIntro.zoom; camera.updateProjectionMatrix(); }
   }
   function completeIntro(snapCamera = false) {
-    if (!intro) return;
+    finishPrewarm(); if (!intro) return;
     for (const piece of intro.pieces) {
       piece.object.position.copy(piece.position); piece.object.scale.copy(piece.scale);
       for (const part of piece.parts) part.object.layers.mask = part.mask;
@@ -1206,16 +1297,24 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     if (quality === 'low') renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     post.setQuality(quality); resize();
   }
+  let frameWork = 0; // How long the last frame kept the main thread busy, its prewarm slice included.
   function animate(now: number) {
-    if (disposed) return; animation = requestAnimationFrame(animate); const dt = Math.min((now - last) / 1000, .25); last = now;
-    const state = options(); applyTheme(state.theme); if (!visible || !inView || lost) return;
-    const assembling = !!intro?.playing;
+    if (disposed) return; animation = requestAnimationFrame(animate); const began = performance.now(); const interval = now - last; const dt = Math.min(interval / 1000, .25); last = now;
+    const state = options(); applyTheme(state.theme);
+    // The prewarm takes a slice of each frame until it is done. While pieces are landing that is 8 ms, or more if frames
+    // leave the main thread idle (waiting on the GPU), since that costs no frames: a slice that fills the frame shrinks
+    // the next one again. While nothing on screen moves it takes 40 ms.
+    const animating = visible && inView && !lost && !!intro && intro.time < Math.max(intro.landed, intro.settle);
+    if (prewarmLeft) prewarmFor(animating ? THREE.MathUtils.clamp(interval - frameWork - 4, 8, 24) : 40);
+    if (!visible || !inView || lost) return;
+    // Once the first pieces are down, the rest wait for the prewarm: there is nothing new to draw until they join.
+    const assembling = !!intro?.playing && (intro.end !== Infinity || intro.time < Math.max(intro.landed, intro.settle) + .1);
     if (intro?.playing) {
       // Cap the step so a slow first frame cannot skip the start of the intro.
       intro.time += Math.min(dt, 1 / 20);
       if (intro.time >= intro.end) completeIntro(); else poseIntro(intro.time);
     }
-    const running = !state.paused && !reduced && !developmentPaused && !intro;
+    const running = !state.paused && !reduced && !developmentPaused && !intro && !prewarmLeft;
     // The camera drifts with the mouse, so the pointer's ray is found again each frame.
     if (drag) { if (!interactive()) endDrag(); else aim(drag); }
     hover();
@@ -1228,6 +1327,7 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     const lit = updateCursorLight(dt);
     if (running || assembling || cameraChanged || lit || dirty) { draw(); dirty = false; }
     if (running) governQuality(dt);
+    frameWork = performance.now() - began;
   }
   const propState = (c: Cargo) => { const p = c.body.translation(); return { id: c.id, asset: c.asset, x: p.x, y: p.y, z: p.z, dynamic: c.body.isDynamic(), stage: c.stage, gone: c.gone }; };
   const getState: FactoryState = () => ({
@@ -1267,16 +1367,13 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
   // From here on a failure releases the canvas, context and listeners before it is reported.
   try {
     updateCrane(0); updateArm(0);
-    // Prepare an operating factory before its first visible frame. Running the
-    // real simulation preserves belt contacts, suspended cargo, and rig poses.
-    // The work is split into short chunks so the page stays responsive meanwhile.
-    const prewarmFrames = 35 * 60; let chunkStart = performance.now();
-    for (let frame = 0; frame < prewarmFrames; frame++) {
-      step(1 / 60);
-      if (performance.now() - chunkStart > 12) { report(.72 + .24 * frame / prewarmFrames); await yieldToPage(); chunkStart = performance.now(); }
-    }
+    if (reduced) {
+      // Without the intro there is nothing to show while the prewarm runs, so it runs first, in short chunks that keep the
+      // page responsive. Otherwise it runs while the intro plays (animate).
+      while (prewarmLeft) { prewarmFor(12); report(.72 + .2 * (1 - prewarmLeft / prewarmFrames)); if (prewarmLeft) await yieldToPage(); }
+    } else updateLights(0);
     batches = planBatches();
-    applyTheme(options().theme);
+    applyTheme(options().theme); report(.94);
     // Compile shaders off the main thread where supported, then draw once with
     // every piece in place so shadow programs are ready before the reveal.
     try { await renderer.compileAsync(scene, camera); } catch { /* The first render compiles them instead. */ }
@@ -1288,13 +1385,14 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.disableAll()); objects.add(merged); }
     draw();
     for (const { meshes, merged } of batches) { meshes.forEach(mesh => mesh.layers.enable(0)); merged.removeFromParent(); }
-    if (reduced) batchOnce(); else { prepareIntro(); draw(); }
+    // The preference may have changed while loading.
+    if (reduced) { finishPrewarm(); batchOnce(); } else { prepareIntro(); draw(); }
   } catch (error) { try { api.dispose(); } catch { /* Keep the startup error. */ } throw error; }
   report(1);
   last = performance.now(); animation = requestAnimationFrame(animate);
   if (import.meta.env.DEV) {
     const cargoContacts = (item: Cargo) => { let count = 0; physics.contactPairsWith(item.collider, collider => physics.contactPair(item.collider, collider, manifold => { count += manifold.numContacts(); })); return count; };
-    (window as unknown as { __factory: unknown }).__factory = {
+    const hooks: Record<string, (...args: never[]) => unknown> = {
     state: getState, reset() { completeIntro(true); resetFactory(); }, pause(paused = true) { completeIntro(true); developmentPaused = paused; }, appearance: () => ({ theme: currentTheme, floorColor: floorMaterial.color.getHexString(), wallFloorColor: wallFloorColor.clone().multiply(palette!.color).getHexString(), materialColor: palette!.color.getHexString(), sunlight: sun.intensity, cursorLight: { intensity: cursorLight.intensity, position: cursorLight.position.toArray() }, camera: camera.position.toArray(), reduced, post: post.inspect() }), advance(seconds: number) { completeIntro(true); for (let i = 0; i < seconds * 60; i++) step(1 / 60); draw(); dirty = true; },
     project(x: number, y: number, z: number) { const p = v3(x, y, z).project(camera); const rect = canvas.getBoundingClientRect(); return { x: rect.left + (p.x + 1) * rect.width / 2, y: rect.top + (1 - p.y) * rect.height / 2 }; },
     rig: () => ({ tip: joints[3].localToWorld(v3(0, .8, 0)).toArray(), crane: lift.position.toArray(), paths, tubePoints: tubePoints.map(p => p.toArray()), aliens: aliens.map(a => ({ phase: a.phase, position: a.body.translation() })) }),
@@ -1331,6 +1429,8 @@ export async function createFactory(host: HTMLElement, options: () => FactoryOpt
     lights: () => factoryLights.inspect(),
     propPose(id: string) { const item = cargo.find(c => c.authored && c.id === id); if (!item) return null; const bounds = new THREE.Box3().setFromObject(item.mesh); return { position: Object.values(item.body.translation()), rotation: Object.values(item.body.rotation()), velocity: Object.values(item.body.linvel()), bottom: bounds.min.y, bounds: { min: bounds.min.toArray(), max: bounds.max.toArray() }, dynamic: item.body.isDynamic() }; },
   };
+    // Each hook first finishes the prewarm, so it sees the factory as it is once loading has fully finished.
+    (window as unknown as { __factory: unknown }).__factory = Object.fromEntries(Object.entries(hooks).map(([name, hook]) => [name, (...args: never[]) => { finishPrewarm(); return hook(...args); }]));
   }
   return api;
 }
